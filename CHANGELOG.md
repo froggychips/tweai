@@ -14,8 +14,16 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - In-page UI fully localized (buttons, statuses, tone names, persona names were partly hard-coded English/Russian); errors now show the reason (missing key, unavailable model, budget)
 - DM button renamed from "Tweet" to "Insert" (it only inserts text into the message box)
 
+### Fixed
+- `aiFetch` retried non-retriable errors: a wrong API key or HTTP 400 was sent 3 times with backoff instead of failing immediately (the `throw` was caught by its own `catch`)
+- Translation cache pruning mis-sorted legacy string entries
+
 ### Removed
 - Unused `clipboardWrite` permission
+
+### Tooling
+- Unit tests: `npm test` (Node test runner + jsdom, 29 tests) for background (providers, retries, migration, key stripping, settings area, budget, health check) and content script (payload extraction, incremental scan, translation queue, cache); added to CI and `npm run check`
+- `npm run lint` passes with 0 errors (missing `alert` / `HTMLImageElement` globals, `eslint.config.js` parsed as a module)
 
  - 2026-12-04
 

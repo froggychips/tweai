@@ -58,6 +58,8 @@ export default [
         Event: 'readonly',
         CustomEvent: 'readonly',
         HTMLElement: 'readonly',
+        HTMLImageElement: 'readonly',
+        alert: 'readonly',
         Element: 'readonly',
         Node: 'readonly',
         getComputedStyle: 'readonly',
@@ -80,14 +82,15 @@ export default [
     },
   },
   {
-    // Build/tools — Node environment
-    files: ['tools/**/*.mjs', '*.mjs'],
+    // Build/tools/tests — Node environment, ES modules
+    files: ['tools/**/*.mjs', '*.mjs', 'eslint.config.js', 'tests/**/*.mjs'],
     languageOptions: {
       sourceType: 'module',
       globals: {
         process: 'readonly',
         console: 'readonly',
         URL: 'readonly',
+        structuredClone: 'readonly',
       },
     },
   },
