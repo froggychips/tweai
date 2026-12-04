@@ -618,13 +618,28 @@ const handlers = {
       checks.push({ name: 'Google Translate key configured', ok: !!prefs.googleApiKey });
     }
 
-    // X DOM
+    // X DOM. Health check обычно запускают со страницы настроек, открытой вкладкой
+    // (chrome://extensions/?options=… или options.html), поэтому активная вкладка —
+    // сами настройки. Берём активную, если это X, иначе последнюю открытую вкладку X.
+    const X_URL_RE = /^https?:\/\/([a-z0-9-]+\.)?(x|twitter)\.com\//i;
     try {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      if (!tab?.url || !/https?:\/\/(www\.)?(x|twitter)\.com/.test(tab.url)) {
-        checks.push({ name: 'Active tab is X / Twitter', ok: false, detail: tab?.url || 'no tab' });
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      let tab = active?.url && X_URL_RE.test(active.url) ? active : null;
+      if (!tab) {
+        const xTabs = await chrome.tabs.query({
+          url: ['https://x.com/*', 'https://*.x.com/*', 'https://twitter.com/*', 'https://*.twitter.com/*'],
+        });
+        tab = xTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] || null;
+      }
+      if (!tab) {
+        checks.push({
+          name: 'X / Twitter tab',
+          ok: false,
+          warn: true,
+          detail: 'no open x.com tab — open x.com and run the check again to test page selectors',
+        });
       } else {
-        checks.push({ name: 'Active tab is X / Twitter', ok: true });
+        checks.push({ name: 'X / Twitter tab', ok: true, detail: tab.url.slice(0, 120) });
         const [{ result }] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
           func: () => ({
@@ -638,7 +653,7 @@ const handlers = {
         const ok = result.articles > 0 || result.composer > 0 || result.dmInput > 0;
         checks.push({ name: 'X DOM selectors found', ok, detail: `articles:${result.articles} tweetText:${result.tweetText} reply:${result.replyBtn} composer:${result.composer} dm:${result.dmInput}` });
       }
-    } catch (e) { checks.push({ name: 'Active tab is X / Twitter', ok: false, detail: String(e).slice(0, 200) }); }
+    } catch (e) { checks.push({ name: 'X / Twitter tab', ok: false, detail: String(e).slice(0, 200) }); }
 
     return { ok: true, checks };
   },

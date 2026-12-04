@@ -6,6 +6,7 @@
   --muted: #9CA3AF;
   --ok: #16a34a;
   --bad: #dc2626;
+  --warn: #d97706;
 }
 
 * { box-sizing: border-box; }
@@ -78,6 +79,7 @@ input[type="checkbox"] { flex: 0; }
 .health-list li { padding: 4px 0; font-size: 13px; }
 .health-ok { color: var(--ok); }
 .health-fail { color: var(--bad); }
+.health-warn { color: var(--warn); }
 
 details { margin-top: 8px; }
 details summary { cursor: pointer; padding: 4px 0; color: var(--muted); }
