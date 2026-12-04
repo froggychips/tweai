@@ -31,14 +31,14 @@ the same problem.
 - ✍️ **AI Reply with personas** — 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) plus your own custom personas with arbitrary system prompts. Tone (formal / casual / flirt) defaults to formal and remembers your last choice.
 - 🪪 **Per-account memory** — different default persona depending on which X account is active in the tab.
 - 🤖 **Explain any tweet** — 2–3 bullet summary: gist, tone, context.
-- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
+- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, at most 3 requests at a time; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
 - 🎯 **Deep context** — optionally include the author's recent tweets (their replies in the current thread on a status page) so the reply matches the conversation.
 - 💬 **DM composer** — same prompt + Tweet flow for direct messages.
 - 🧠 **Four AI providers** — OpenAI, Grok (xAI), Google Gemini, DeepSeek. Pick a provider per task: translate, explain, reply.
 - 💸 **Token budget** — daily soft-limit on input + output tokens (resets at your local midnight); blocks API calls when exceeded.
 - 🩺 **Diagnostics** — one-click health check verifies keys of the providers you use, their connectivity, and that X DOM selectors still match on your open x.com tab.
 - 🔑 **BYOK** — your own API keys, stored in Chrome. Nothing transits a server we control.
-- 🌍 **Multilingual** — UI labels in English/Russian; replies in any of 12 languages or matching the source tweet.
+- 🌍 **Multilingual** — UI (options and in-page buttons, statuses, persona names) in English/Russian; replies in any of 12 languages or matching the source tweet.
 
 ## Install
 
@@ -93,12 +93,11 @@ _Coming soon. The extension is currently in beta — install from source above._
 
 | Permission | What it's actually for |
 |---|---|
-| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. |
+| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. Settings sync through your Google account by default; Options → **Where settings are stored** keeps them on this device only. |
 | `scripting`, `activeTab` | Inject the in-page UI; the health check reads X's DOM on your open x.com tab. |
 | `tabs` | Find your open x.com tab for the health check; open the options page. |
 | `webNavigation` | Detect SPA navigation on x.com so the UI survives client-side routing. |
 | `alarms` | Keep the service worker alive during long AI requests. |
-| `clipboardWrite` | Reserved for copy-to-clipboard; not used by the current code. |
 | `host_permissions` | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`. |
 | `optional_host_permissions` | `api.deepseek.com` (asked when you add a DeepSeek key), `127.0.0.1` / `localhost` (MCP gateway). |
 

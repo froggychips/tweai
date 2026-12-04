@@ -5,11 +5,7 @@
 // В nested-фреймах исполнение скрипта только удваивает MutationObserver и засоряет логи.
 const TTA_IS_TOP_FRAME = (() => { try { return window.self === window.top; } catch { return false; } })();
 
-const STYLES = [
-  ['formal', 'formal'],
-  ['casual', 'casual'],
-  ['flirt', 'flirt']
-];
+const STYLES = ['formal', 'casual', 'flirt'];
 const LANGS = [
   ['auto', 'Auto'], ['ru', 'Русский'], ['en', 'English'], ['th', 'ไทย'],
   ['es', 'Español'], ['de', 'Deutsch'], ['fr', 'Français'], ['pt', 'Português'],
@@ -25,6 +21,15 @@ const once = (el, key) => { if (!el || el[key]) return false; el[key] = true; re
 // инициализации API, поэтому ловим исключения и возвращаем пустую строку.
 const tta_i18n = (key) => {
   try { return chrome?.i18n?.getMessage(key) || ''; } catch { return ''; }
+};
+// Строка интерфейса из _locales с английским fallback.
+const t = (key, fallback) => tta_i18n(key) || fallback;
+// Ответ background с ошибкой → «Reply failed: <причина>», чтобы пользователь видел,
+// что именно сломалось (нет ключа, модель снята, лимит бюджета).
+const failText = (key, fallback, r) => {
+  const base = t(key, fallback);
+  const why = r?.error ? String(r.error).replace(/^Error:\s*/, '').slice(0, 160) : '';
+  return why ? `${base}: ${why}` : base;
 };
 
 async function getPrefs() {
@@ -68,9 +73,9 @@ async function getPersonas() {
     personasPromise = (async () => {
       try {
         const r = await chrome.runtime.sendMessage({ type: 'TTA_LIST_PERSONAS' });
-        return r?.ok ? r.personas : [{ id: 'default', label: 'Default' }];
+        return r?.ok ? r.personas : [{ id: 'default', label: t('persona_default_label', 'Default') }];
       } catch {
-        return [{ id: 'default', label: 'Default' }];
+        return [{ id: 'default', label: t('persona_default_label', 'Default') }];
       }
     })();
   }
@@ -260,7 +265,7 @@ function buildBlock(auto, replyStyle) {
   const planet = document.createElement('span');
   planet.className = 'tta-planet';
   planet.dataset.ttaAct = 'translate';
-  planet.title = 'Translate';
+  planet.title = t('cs_translate_title', 'Translate');
   if (!auto) planet.textContent = '🌐';
 
   const transText = document.createElement('div');
@@ -278,7 +283,7 @@ function buildBlock(auto, replyStyle) {
   explainBtn.type = 'button';
   explainBtn.className = 'plain-link';
   explainBtn.dataset.ttaAct = 'explain';
-  explainBtn.textContent = '🤖 Explain';
+  explainBtn.textContent = t('cs_explain', '🤖 Explain');
   rowExplain.appendChild(explainBtn);
 
   // Submenu
@@ -306,29 +311,29 @@ function buildBlock(auto, replyStyle) {
   replyBtn.type = 'button';
   replyBtn.className = 'btn';
   replyBtn.dataset.ttaAct = 'reply';
-  replyBtn.textContent = 'AI Reply';
+  replyBtn.textContent = t('cs_ai_reply', 'AI Reply');
 
   const deepLabel = document.createElement('label');
-  deepLabel.title = 'Use author context';
+  deepLabel.title = t('cs_deep_title', 'Use author context');
   const deepCheckbox = document.createElement('input');
   deepCheckbox.type = 'checkbox';
   deepCheckbox.dataset.ttaDeep = '';
-  deepLabel.append(deepCheckbox, document.createTextNode(' Deep'));
+  deepLabel.append(deepCheckbox, document.createTextNode(' ' + t('cs_deep', 'Deep')));
 
   const styleLabel = document.createElement('label');
   styleLabel.dataset.styleSelectWrap = '';
   const styleSelect = document.createElement('select');
   styleSelect.dataset.styleSelect = '';
-  for (const [value, label] of STYLES) {
+  for (const value of STYLES) {
     const opt = document.createElement('option');
     opt.value = value;
-    opt.textContent = label;
+    opt.textContent = t('cs_style_' + value, value);
     if (value === (replyStyle || 'formal')) opt.selected = true;
     styleSelect.appendChild(opt);
   }
   // Запоминаем выбор тона, чтобы он был по умолчанию в следующих твитах.
   styleSelect.addEventListener('change', () => {
-    try { chrome.storage.sync.set({ replyStyle: styleSelect.value }); } catch {}
+    chrome.runtime.sendMessage({ type: 'TTA_SET_REPLY_STYLE', style: styleSelect.value }).catch(() => {});
   });
   styleLabel.appendChild(styleSelect);
 
@@ -341,7 +346,7 @@ function buildBlock(auto, replyStyle) {
 
   const censorLabel = document.createElement('label');
   censorLabel.className = 'nocensor';
-  censorLabel.title = 'SFW only';
+  censorLabel.title = t('cs_nocensor_title', 'Drop politeness filters (stays SFW)');
   const censorCheckbox = document.createElement('input');
   censorCheckbox.type = 'checkbox';
   censorCheckbox.dataset.ttaCensor = '';
@@ -363,8 +368,8 @@ function buildBlock(auto, replyStyle) {
   const tweetBtn = document.createElement('button');
   tweetBtn.type = 'button';
   tweetBtn.className = 'tta-copy tta-copy-reply';
-  tweetBtn.title = 'Insert into reply composer';
-  tweetBtn.textContent = 'Tweet';
+  tweetBtn.title = t('cs_insert_title', 'Insert into reply composer');
+  tweetBtn.textContent = t('cs_tweet', 'Tweet');
   replyCopyLine.appendChild(tweetBtn);
 
   replyOut.append(replyBody, replyCopyLine);
@@ -451,7 +456,7 @@ function buildComposerLine() {
     input.value = tta_i18n('cs_compose_sending') || 'Sending…';
     try {
       const r = await chrome.runtime.sendMessage({ type: 'TTA_GENERATE_REPLY', payload });
-      input.value = r?.ok && r.text ? r.text : (tta_i18n('cs_compose_error') || 'Generation failed');
+      input.value = r?.ok && r.text ? r.text : failText('cs_compose_error', 'Generation failed', r);
     } catch {
       input.value = tta_i18n('cs_compose_error') || 'Generation failed';
     }
@@ -471,18 +476,48 @@ document.addEventListener('click', e => {
   }
 }, true);
 
+// === Translation queue ===
+// IntersectionObserver запускает перевод для каждого поста, попавшего в экран;
+// при быстром скролле это десятки одновременных запросов к ИИ (и 429 с ретраями).
+// Ограничиваем параллельность и склеиваем одинаковые запросы (ретвиты одного текста).
+const TRANSLATE_CONCURRENCY = 3;
+let translateActive = 0;
+const translateWaiting = [];
+const translateInflight = new Map();
+
+function withTranslateSlot(fn) {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      translateActive++;
+      Promise.resolve().then(fn).then(resolve, reject).finally(() => {
+        translateActive--;
+        translateWaiting.shift()?.();
+      });
+    };
+    if (translateActive < TRANSLATE_CONCURRENCY) run(); else translateWaiting.push(run);
+  });
+}
+
+function requestTranslation(key, text, target) {
+  if (translateInflight.has(key)) return translateInflight.get(key);
+  const p = withTranslateSlot(() => chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } }))
+    .finally(() => translateInflight.delete(key));
+  translateInflight.set(key, p);
+  return p;
+}
+
 // === Action handlers ===
 async function runTranslate(block, text, target) {
   const transEl = block.querySelector('[data-tta-translation]');
   const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
   const cached = await cacheGet(key);
   if (cached) {
-    transEl.textContent = cached + ' (cached)';
+    transEl.textContent = cached + ' ' + t('cs_cached', '(cached)');
     return;
   }
-  transEl.textContent = 'Translating…';
+  transEl.textContent = t('cs_translating', 'Translating…');
   try {
-    const r = await chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } });
+    const r = await requestTranslation(key, text, target);
     if (r?.ok && r.skipped) {
       // Твит уже на нужном языке — перевод не показываем.
       transEl.textContent = '';
@@ -490,10 +525,10 @@ async function runTranslate(block, text, target) {
       transEl.textContent = r.text;
       await cacheSet(key, r.text);
     } else {
-      transEl.textContent = 'Translation failed';
+      transEl.textContent = failText('cs_translation_failed', 'Translation failed', r);
     }
   } catch {
-    transEl.textContent = 'Translation failed';
+    transEl.textContent = t('cs_translation_failed', 'Translation failed');
   }
 }
 
@@ -596,12 +631,12 @@ async function attachToTweet(article) {
   block.querySelector('[data-tta-act="explain"]').addEventListener('click', async () => {
     submenu.hidden = false;
     const explainEl = submenu.querySelector('[data-tta-section="ai-analysis"]');
-    explainEl.textContent = 'Analyzing…';
+    explainEl.textContent = t('cs_analyzing', 'Analyzing…');
     try {
       const r = await chrome.runtime.sendMessage({ type: 'TTA_EXPLAIN', payload: { text: txt } });
-      explainEl.textContent = r?.ok ? r.text : 'Analyze failed';
+      explainEl.textContent = r?.ok ? r.text : failText('cs_analyze_failed', 'Analyze failed', r);
     } catch {
-      explainEl.textContent = 'Analyze failed';
+      explainEl.textContent = t('cs_analyze_failed', 'Analyze failed');
     }
   });
 
@@ -615,7 +650,7 @@ async function attachToTweet(article) {
     // Re-extract payload at click time — thread context may have loaded since attach
     const freshPayload = extractTweetPayload(article) || { type: 'original', text: txt };
     const out = submenu.querySelector('[data-tta-section="suggested-reply"]');
-    out.textContent = 'Generating…';
+    out.textContent = t('cs_generating', 'Generating…');
     try {
       const r = await chrome.runtime.sendMessage({
         type: 'TTA_GENERATE_REPLY',
@@ -626,9 +661,9 @@ async function attachToTweet(article) {
           censorshipOff, deepContext, context
         }
       });
-      out.textContent = r?.ok ? r.text : 'Reply failed';
+      out.textContent = r?.ok ? r.text : failText('cs_reply_failed', 'Reply failed', r);
     } catch {
-      out.textContent = 'Reply failed';
+      out.textContent = t('cs_reply_failed', 'Reply failed');
     }
   });
 
@@ -677,7 +712,8 @@ function attachToDmComposer(area) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tta-dm-reply';
-    b.textContent = 'Tweet';
+    b.textContent = t('cs_insert_dm', 'Insert');
+    b.title = t('cs_insert_dm_title', 'Insert into the message box');
     b.style.marginLeft = '6px';
     b.addEventListener('click', () => {
       const custom = parent.querySelector('.tta-compose-input');
@@ -715,17 +751,55 @@ const X_LEGACY_TRANSLATE_LABELS = new Set([
   'Translate post',
 ]);
 function cleanupXLabels(root) {
-  for (const el of root.querySelectorAll('span')) {
+  const spans = root.matches?.('span') ? [root] : [];
+  for (const el of [...spans, ...root.querySelectorAll('span')]) {
     const t = el.textContent?.trim();
     if (t && X_LEGACY_TRANSLATE_LABELS.has(t)) el.remove();
   }
 }
 
-// === Single observer + scheduler ===
+// === Observer + scheduler ===
+// Раньше каждая мутация (debounce 200 мс) запускала полный проход по документу:
+// все <article> и все <span>. На длинной ленте это тысячи узлов на каждый
+// подгруженный твит. Теперь обрабатываем только добавленные узлы; полный проход —
+// при старте и навигации, или если за один тик добавилось слишком много узлов.
+const SCAN_DEBOUNCE_MS = 200;
+const MAX_INCREMENTAL_ROOTS = 60;
 let scanTimer = null;
-function scheduleScan() {
+let fullScanPending = false;
+const pendingRoots = new Set();
+
+function scheduleScan(roots) {
+  if (roots) for (const r of roots) pendingRoots.add(r);
+  else fullScanPending = true;
   if (scanTimer) clearTimeout(scanTimer);
-  scanTimer = setTimeout(scan, 200);
+  scanTimer = setTimeout(flushScan, SCAN_DEBOUNCE_MS);
+}
+
+function flushScan() {
+  scanTimer = null;
+  const roots = [...pendingRoots].filter(r => r.isConnected);
+  pendingRoots.clear();
+  if (fullScanPending || roots.length > MAX_INCREMENTAL_ROOTS) {
+    fullScanPending = false;
+    scan();
+    return;
+  }
+  if (!roots.length) return;
+  const articles = new Set();
+  let maybeDm = /^\/(messages|i\/chat)/.test(location.pathname);
+  for (const root of roots) {
+    const own = root.closest?.('article');
+    if (own) articles.add(own);
+    for (const a of root.querySelectorAll('article')) articles.add(a);
+    if (!maybeDm && (root.matches?.('textarea, [role="textbox"]') || root.querySelector('textarea, [role="textbox"]'))) maybeDm = true;
+    wireSettings(root);
+    cleanupXLabels(root);
+  }
+  for (const a of articles) attachToTweet(a);
+  // findDmComposers пишет промахи в selector health — зовём только когда
+  // в добавленном есть поле ввода или мы в разделе сообщений.
+  if (maybeDm) for (const dm of TTASelectors.findDmComposers(document)) attachToDmComposer(dm);
 }
 
 function scan() {
@@ -735,15 +809,26 @@ function scan() {
   cleanupXLabels(document);
 }
 
+function onMutations(records) {
+  const roots = [];
+  for (const m of records) {
+    for (const n of m.addedNodes) {
+      if (n.nodeType === 1) roots.push(n);
+      else if (n.parentElement) roots.push(n.parentElement); // текст дописали в уже вставленный узел
+    }
+  }
+  if (roots.length) scheduleScan(roots);
+}
+
 function boot() {
   scan();
-  const mo = new MutationObserver(scheduleScan);
+  const mo = new MutationObserver(onMutations);
   mo.observe(document.documentElement, { childList: true, subtree: true });
-  addEventListener('scroll', scheduleScan, true);
-  addEventListener('popstate', scheduleScan);
-  document.addEventListener('visibilitychange', scheduleScan);
+  const fullScan = () => scheduleScan();
+  addEventListener('popstate', fullScan);
+  document.addEventListener('visibilitychange', fullScan);
   if ('navigation' in window) {
-    try { navigation.addEventListener('navigatesuccess', scheduleScan); } catch {}
+    try { navigation.addEventListener('navigatesuccess', fullScan); } catch {}
   }
 }
 

@@ -33,7 +33,7 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 
 ### Service worker (`background.js`)
 
-- **Settings store** (`baseDefaults` + `chrome.storage.sync`). Default model ids live in `DEFAULT_MODELS`.
+- **Settings store** (`baseDefaults`, `getPrefs` / `setPrefs`). Settings live in `chrome.storage.sync` by default or in `chrome.storage.local` when `chrome.storage.local.settingsArea === 'local'` (a per-device flag set from Options). Default model ids live in `DEFAULT_MODELS`.
 - **Model migration** — on `runtime.onInstalled` with `reason: 'update'`, stored model ids listed in `RETIRED_MODELS` (shut down by the provider) are replaced with the documented successor. Custom model ids are left alone.
 - **Persona prompts** (`PERSONAS` constant, 8 built-in + `customPersonas` from settings).
 - **Provider registry** — `PROVIDERS = { openai, grok, deepseek, gemini }`. Each entry has `keyField`, `label`, `buildRequest`, `parseResponse`. OpenAI, Grok and DeepSeek share the chat-completions wire format and are built by `openAICompatible(url, keyField, label)`; Gemini has its own `generateContent` mapping. The dispatcher `callAI(provider, model, messages, temperature)` picks the entry by name; `modelFor(provider, feature, prefs)` picks the model (OpenAI has one per feature: translate / explain / reply; the others one per provider).
@@ -50,12 +50,14 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 
 Injected on `x.com` / `twitter.com` at `document_start`. Runs only in the top frame (nested iframes skip `boot()`).
 
-- **`boot()`** wires `MutationObserver` for the timeline, plus `scroll` / `popstate` / `visibilitychange` listeners (all funnel into `scheduleScan`).
-- **`scan()`** finds every `<article>` and DM composer and attaches UI (translate label, AI explain/reply submenu, compose box, etc).
+- **`boot()`** runs one full `scan()` and wires a `MutationObserver`. Mutations queue only the **added nodes**; `flushScan()` (debounced 200 ms) attaches UI to articles inside or around them. A full `scan()` runs on `popstate` / `navigatesuccess` / `visibilitychange`, or when more than 60 roots were added in one tick.
+- **`scan()`** finds every `<article>` and DM composer and attaches UI (translate label, AI explain/reply submenu, compose box, etc). DM composer lookup in incremental mode runs only on message pages or when an input was added, so `selector health` isn't flooded with misses.
 - **DOM lookups go through `window.TTASelectors`** — see `selectors.js`. Never embed `data-testid="…"` directly in this file.
 - **AI calls** go to `background.js` via `chrome.runtime.sendMessage({ type: 'TTA_…' })`. The content script never talks to AI providers directly and never sees API keys.
 - **Translation cache** — `tta:tr:<target>:<text>` entries `{ v, at }` in `chrome.storage.local`, pruned to the newest 2000 every 100 writes.
-- **Reply tone** — the style select defaults to `prefs.replyStyle` (`formal`) and writes the user's choice back to `chrome.storage.sync`.
+- **Reply tone** — the style select defaults to `prefs.replyStyle` (`formal`) and saves the user's choice via `TTA_SET_REPLY_STYLE` (background writes it to the active settings area).
+- **Translation queue** — `requestTranslation()` runs at most `TRANSLATE_CONCURRENCY` (3) translations at once and shares one request between identical texts.
+- **Strings** — every user-visible string goes through `t(key, fallback)` (`_locales`); errors from background are shown with their reason (`failText`).
 - **Emoji panels** — one shared capture-phase `click` listener on `document` closes open panels (no per-tweet listeners).
 
 ### `selectors.js`
@@ -92,7 +94,7 @@ The MCP server is excluded from the Chrome Web Store package — users who want 
 
 | Where | What |
 |---|---|
-| `chrome.storage.sync` | User settings: API keys, models, providers per task, persona, reply tone (`replyStyle`), custom personas, language, budget, MCP URL + token |
+| `chrome.storage.sync` (default) or `chrome.storage.local` | User settings: API keys, models, providers per task, persona, reply tone (`replyStyle`), custom personas, language, budget, MCP URL + token. Flag `settingsArea` (always in local) says which |
 | `chrome.storage.local` | Translation cache (`tta:tr:*`, max 2000), token usage per day (`usage:YYYY-MM-DD`), profile cache, ad-blocker stats, dev-logger toggle, selector-health ring buffer |
 | `chrome.storage.session` | In-flight request tracker (cleared on SW restart) |
 | In-memory (SW) | MCP response cache (5 min TTL), inflight counter |

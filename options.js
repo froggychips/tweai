@@ -38,15 +38,58 @@ function applyI18n(root = document) {
 
 const memoryStore = {};
 
-const storageGet = defaults => storageSync
-  ? new Promise(resolve => storageSync.get(defaults, resolve))
-  : Promise.resolve({ ...defaults, ...memoryStore });
+// Настройки живут в chrome.storage.sync (по умолчанию) или, если пользователь
+// выключил синхронизацию, в chrome.storage.local этого устройства. Флаг —
+// в local (см. settingsArea в background.js).
+const storageLocal = chromeApi?.storage?.local;
+const SETTINGS_AREA_KEY = 'settingsArea';
+// Ключи, которые переносятся при переключении хранилища.
+const SETTINGS_KEYS = () => [...new Set([
+  ...Object.keys(baseDefaults),
+  'customPersonas', 'accountPreferences', 'onboardingDone', 'replyStyle',
+  'deepseekApiKey', 'deepseekModel',
+])];
 
-const storageSet = values => {
-  if (storageSync) return new Promise(resolve => storageSync.set(values, resolve));
-  Object.assign(memoryStore, values);
-  return Promise.resolve();
+const areaGet = (area, keys) => new Promise(resolve => area.get(keys, resolve));
+const areaSet = (area, values) => new Promise((resolve, reject) => area.set(values, () => {
+  const err = chromeApi?.runtime?.lastError;
+  if (err) reject(new Error(err.message)); else resolve();
+}));
+
+async function currentSettingsArea() {
+  if (!storageLocal) return 'sync';
+  const o = await areaGet(storageLocal, { [SETTINGS_AREA_KEY]: 'sync' });
+  return o[SETTINGS_AREA_KEY] === 'local' ? 'local' : 'sync';
+}
+async function settingsStore() {
+  return (await currentSettingsArea()) === 'local' ? storageLocal : storageSync;
+}
+
+const storageGet = async defaults => {
+  const store = await settingsStore();
+  return store ? areaGet(store, defaults) : { ...defaults, ...memoryStore };
 };
+
+// Отклоняется с ошибкой Chrome (например, превышена квота sync: 8 КБ на запись,
+// 100 КБ всего — длинные пользовательские персоны в неё не влезают).
+const storageSet = async values => {
+  const store = await settingsStore();
+  if (store) return areaSet(store, values);
+  Object.assign(memoryStore, values);
+};
+
+// Переключение хранилища: копируем настройки в новое место, затем удаляем из
+// старого — иначе при выключении синхронизации ключи остались бы в sync.
+async function switchSettingsArea(toLocal) {
+  if (!storageSync || !storageLocal) return;
+  const from = toLocal ? storageSync : storageLocal;
+  const to = toLocal ? storageLocal : storageSync;
+  const keys = SETTINGS_KEYS();
+  const data = await areaGet(from, keys);
+  await areaSet(to, data);
+  await areaSet(storageLocal, { [SETTINGS_AREA_KEY]: toLocal ? 'local' : 'sync' });
+  await new Promise(resolve => from.remove(keys, resolve));
+}
 
 const sendMessage = msg => {
   if (!chromeApi?.runtime?.sendMessage) return Promise.resolve(null);
@@ -136,6 +179,7 @@ let currentState = null;
 
 async function load() {
   const prefs = await storageGet(baseDefaults);
+  if ($('syncSettings')) $('syncSettings').checked = (await currentSettingsArea()) === 'sync';
   currentState = {
     customPersonas: Array.isArray(prefs.customPersonas) ? prefs.customPersonas : [],
     accountPreferences: prefs.accountPreferences && typeof prefs.accountPreferences === 'object'
@@ -384,6 +428,22 @@ async function runHealth() {
 // === Save / reset / test ===
 
 async function save() {
+  try {
+    await saveFields();
+  } catch (e) {
+    flashSaved(i18n('msg_save_failed') || 'Not saved', true);
+    const hint = $('storageError');
+    if (hint) {
+      hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + e.message;
+      hint.hidden = false;
+    }
+    return;
+  }
+  if ($('storageError')) $('storageError').hidden = true;
+  flashSaved();
+}
+
+async function saveFields() {
   await storageSet({
     // OpenAI
     apiKey: $('apiKey').value.trim(),
@@ -419,7 +479,6 @@ async function save() {
     mcpUrl: $('mcpUrl').value.trim(),
     mcpToken: $('mcpToken').value.trim(),
   });
-  flashSaved();
 }
 
 async function reset() {
@@ -428,11 +487,12 @@ async function reset() {
   flashSaved('Reset to defaults');
 }
 
-function flashSaved(label = 'Saved') {
+function flashSaved(label = 'Saved', isError = false) {
   const btn = $('save');
   const prev = btn.textContent;
   btn.textContent = label;
-  setTimeout(() => { btn.textContent = prev; }, 1200);
+  btn.style.color = isError ? 'var(--bad)' : '';
+  setTimeout(() => { btn.textContent = prev; btn.style.color = ''; }, isError ? 2500 : 1200);
 }
 
 // Если у пользователя сохранена модель, которой нет в списке (своя или старая),
@@ -653,6 +713,21 @@ document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
   load();
   $('save').addEventListener('click', save);
+  $('syncSettings')?.addEventListener('change', async e => {
+    const toLocal = !e.target.checked;
+    try {
+      await switchSettingsArea(toLocal);
+      if ($('storageError')) $('storageError').hidden = true;
+    } catch (err) {
+      e.target.checked = toLocal; // откат переключателя
+      const hint = $('storageError');
+      if (hint) {
+        hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + err.message;
+        hint.hidden = false;
+      }
+    }
+    await load();
+  });
   $('reset').addEventListener('click', reset);
   wireAutoTest('apiKey', 'apiKey', 'testResult', 'openai');
   wireAutoTest('grokApiKey', 'grokApiKey', 'testGrokResult', 'grok');

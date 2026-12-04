@@ -84,6 +84,10 @@ Tweets that Chrome detects as already being in your target language are skipped 
 
 - Options → Translate tweets → **Translate to**. `Browser language (auto)` resolves to your Chrome UI language; pick an explicit target if you've set Chrome to a language you don't read.
 
+## Save shows "Not saved" / custom persona isn't saved
+
+Chrome sync allows 8 KB per item and ~100 KB in total; a few long custom personas can exceed it, and Options then shows Chrome's error under **Where settings are stored**. Turn off *Sync settings and API keys through my Google account* — settings move to local storage, which has no such limit.
+
 ## How do I file a useful bug report
 
 Run health check, capture its output, and include:

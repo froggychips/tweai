@@ -57,7 +57,6 @@ For every permission in `manifest.json`, have a 1-sentence reason ready (CWS ask
 | `scripting` | Required for `chrome.scripting` calls from background script |
 | `activeTab` | Quick action on the current X tab without `<all_urls>` |
 | `webNavigation` | Detect SPA navigation on x.com to refresh injected UI |
-| `clipboardWrite` | Copy generated replies to clipboard on user action. **Not used by the current code — remove it or implement copy before submitting** |
 | `tabs` | Open options page; find the user's open X tab for the health check |
 | `alarms` | Keep service worker alive during long AI requests (>30s) |
 | host_permissions: `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com` | The user's AI provider endpoints |

@@ -505,6 +505,17 @@
           <button id="usageReset" class="btn" style="margin-top:8px;" data-i18n="btn_reset_counter">↺ Reset counter</button>
         </section>
 
+        <!-- 3b. Storage -->
+        <section>
+          <h2 data-i18n="section_storage_title">🔒 Where settings are stored</h2>
+          <label class="row">
+            <input type="checkbox" id="syncSettings" checked/>
+            <span data-i18n="label_sync_settings">Sync settings and API keys through my Google account</span>
+          </label>
+          <p class="hint" data-i18n="storage_hint">Off: everything stays on this device only (also lifts Chrome's sync size limit, useful for long custom personas). Turning it off removes TweAI settings from Chrome sync, so your other devices lose them.</p>
+          <div id="storageError" class="hint" style="color:var(--bad);" hidden></div>
+        </section>
+
         <!-- 4. For developers -->
         <details class="adv-section" style="margin-top:0;">
           <summary style="border-radius:8px;font-size:12px;" data-i18n="section_dev_title">🛠 For developers</summary>

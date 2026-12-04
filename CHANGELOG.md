@@ -2,7 +2,22 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
-## [1.10.0] - 2026-12-04
+## [1.11.0] - 2026-12-04
+
+### Added
+- Options → **Where settings are stored**: turn off Chrome sync to keep settings and API keys on this device only (moved to `chrome.storage.local`, removed from sync). Also lifts the sync size limit (8 KB per item) that long custom personas could hit
+- Save errors from Chrome (e.g. sync quota) are shown instead of being silently ignored
+
+### Changed
+- Timeline scanning processes only added DOM nodes instead of re-walking every `<article>` and `<span>` on each mutation; full scan on navigation only. Scroll no longer triggers scans
+- Auto-translation runs at most 3 requests at a time and shares one request between identical texts (no burst of parallel API calls on fast scroll)
+- In-page UI fully localized (buttons, statuses, tone names, persona names were partly hard-coded English/Russian); errors now show the reason (missing key, unavailable model, budget)
+- DM button renamed from "Tweet" to "Insert" (it only inserts text into the message box)
+
+### Removed
+- Unused `clipboardWrite` permission
+
+ - 2026-12-04
 
 ### Added
 - **DeepSeek** provider (OpenAI-compatible, `https://api.deepseek.com`): key + model (`deepseek-flash`, `deepseek-v4-pro`) in options, selectable for translate / explain / reply. Host access is requested on demand (`optional_host_permissions`) so existing installs are not disabled by a new permission prompt
