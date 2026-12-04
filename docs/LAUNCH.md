@@ -43,7 +43,7 @@ SOURCE & LICENSE
 https://github.com/froggychips/tweai
 
 WHAT YOU NEED
-- An OpenAI API key (https://platform.openai.com/api-keys). The default model gpt-4o-mini costs ~$0.15 per million input tokens — typically a fraction of a cent per reply.
+- An OpenAI API key (https://platform.openai.com/api-keys). The default translation model gpt-6-luna costs ~$0.10 per million input tokens — typically a fraction of a cent per reply.
 
 INSTALL
 1. Add to Chrome.

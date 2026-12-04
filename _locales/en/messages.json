@@ -32,9 +32,6 @@
   "label_model_explain": { "message": "Model — Explain" },
   "label_model_reply": { "message": "Model — Reply" },
   "label_model": { "message": "Model" },
-  "grok_mini_fast": { "message": "grok-3-mini-fast (fast)" },
-  "grok_3_best": { "message": "grok-3 (best quality)" },
-  "gemini_flash_free": { "message": "gemini-2.0-flash (free tier)" },
 
   "card_translate_title": { "message": "Translate tweets" },
   "card_translate_sub": { "message": "Automatically in the timeline" },
@@ -120,7 +117,7 @@
   "onboarding_aria": { "message": "TweAI setup" },
   "ob_provider_h": { "message": "Choose your AI provider" },
   "ob_provider_hint": { "message": "Paste your key — we'll verify it automatically." },
-  "ob_openai_hint": { "message": "GPT-4o · solid default" },
+  "ob_openai_hint": { "message": "GPT-6 · solid default" },
   "ob_grok_hint": { "message": "Minimal censorship" },
   "ob_gemini_hint": { "message": "1M free tokens/day" },
   "ph_ob_key": { "message": "Paste key…" },
@@ -134,6 +131,7 @@
   "btn_open_settings": { "message": "Open settings" },
 
   "msg_translation_failed": { "message": "Translation failed" },
+  "msg_access_denied": { "message": "Access to the provider API was not granted" },
   "msg_key_ok": { "message": "Key looks good" },
   "msg_key_bad": { "message": "Key check failed" },
   "msg_key_testing": { "message": "Testing…" },
