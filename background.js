@@ -363,11 +363,14 @@ async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, lab
       const retriable = r.status === 429 || (r.status >= 500 && r.status < 600);
       const txt = await r.text().catch(() => '');
       lastErr = new Error(`${label} HTTP ${r.status} ${txt}`);
+      // Помечаем, чтобы catch ниже не ретраил 4xx (раньше throw ловился своим же
+      // catch, и неверный ключ / 400 повторялись 3 раза с задержками).
+      if (!retriable) lastErr.noRetry = true;
       if (!retriable || attempt === retries) throw lastErr;
     } catch (e) {
-      // AbortError (timeout) тоже ретраим как сетевую ошибку.
+      // AbortError (timeout) и сетевые ошибки ретраим.
       lastErr = e;
-      if (attempt === retries) throw lastErr;
+      if (e?.noRetry || attempt === retries) throw lastErr;
     } finally {
       clearTimeout(timer);
     }

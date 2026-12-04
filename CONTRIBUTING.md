@@ -35,6 +35,7 @@ cd tweai
 npm install
 npm run lint
 npm run format
+npm test           # unit tests (node:test + jsdom), ~2 s
 npm run package    # produces dist/ + tweai-v<version>.zip
 ```
 
@@ -47,6 +48,17 @@ After every file change in the extension, click the reload icon on the TweAI car
 - Prettier handles formatting (`npm run format:fix` to apply). 100-col, single quotes, trailing commas, LF.
 - ESLint is intentionally light: it catches typos and unused vars but doesn't enforce style.
 - Comments: explain *why* something is non-obvious, not *what* the code does. Skip comments for code that reads cleanly on its own.
+
+## Tests
+
+`npm test` runs `tests/*.test.mjs` with Node's built-in test runner. No browser needed:
+
+- `tests/helpers/background.mjs` loads `background.js` into a `vm` context with a fake `chrome.*` and `fetch`; tests drive it through `send({ type: 'TTA_…' }, sender)` and inspect the recorded provider requests (URL, headers, body). Covers provider wire formats, retries, temperature fallback, model migration, key stripping, sender allowlist, settings area, budget, health check.
+- `tests/helpers/dom.mjs` loads `selectors.js` + `content_script.js` into jsdom with an HTML fixture (`tweet({ handle, text, extra, social })`); call top-level functions with `run('extractTweetPayload(...)')`. Covers payload extraction (original / quote / repost / thread), incremental scanning, translation queue, cache pruning, error display.
+
+The fixtures mimic X's markup only as far as `selectors.js` needs it — they catch regressions in *our* code, not X redesigns (use the health check for those). When you change behaviour, add or update a test; CI runs them on every PR.
+
+Since CI may not run (Actions can be unavailable on the account), run `npm run check` (lint + format + test) locally before pushing.
 
 ## DOM selectors
 
@@ -84,7 +96,7 @@ Providers retire models regularly. When changing defaults, check the provider's 
 - Title imperative: "Add X" / "Fix Y" / "Refactor Z". Body explains *why*, not *what*.
 - For DOM changes, paste a screenshot of x.com before/after.
 - For provider/API changes, describe how you verified the wire format (DevTools Network screenshot is fine).
-- CI must be green (lint, format, build). Don't `--no-verify` past it; ask if the hook is wrong.
+- CI must be green (lint, format, test, build). Don't `--no-verify` past it; ask if the hook is wrong.
 
 ## Reporting bugs
 

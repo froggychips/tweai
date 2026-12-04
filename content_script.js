@@ -73,7 +73,7 @@ async function getPersonas() {
     personasPromise = (async () => {
       try {
         const r = await chrome.runtime.sendMessage({ type: 'TTA_LIST_PERSONAS' });
-        return r?.ok ? r.personas : [{ id: 'default', label: t('persona_default_label', 'Default') }];
+        return r?.ok && Array.isArray(r.personas) ? r.personas : [{ id: 'default', label: t('persona_default_label', 'Default') }];
       } catch {
         return [{ id: 'default', label: t('persona_default_label', 'Default') }];
       }
@@ -242,7 +242,10 @@ async function pruneCache() {
   const all = await new Promise(res => chrome.storage.local.get(null, res));
   const keys = Object.keys(all).filter(k => k.startsWith(CACHE_PREFIX));
   if (keys.length <= CACHE_MAX) return;
-  keys.sort((a, b) => (all[a]?.at || 0) - (all[b]?.at || 0));
+  // Записи старого формата — строки (у них есть String.prototype.at, поэтому
+  // проверяем тип явно); у них нет времени, удаляем их первыми.
+  const ts = k => (typeof all[k] === 'object' && all[k] ? all[k].at || 0 : 0);
+  keys.sort((a, b) => ts(a) - ts(b));
   await new Promise(res => chrome.storage.local.remove(keys.slice(0, keys.length - CACHE_MAX), res));
 }
 

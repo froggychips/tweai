@@ -132,6 +132,7 @@ The extension wraps tweet text in delimiters and explicitly instructs the model 
 npm install
 npm run lint
 npm run format
+npm test
 npm run package          # → dist/ + tweai-v<version>.zip
 ```
 
@@ -143,7 +144,7 @@ CWS submission checklist: [`docs/CWS_REVIEW.md`](docs/CWS_REVIEW.md). Launch-day
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for project layout, local dev, and PR conventions. Architecture overview lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). If something on x.com stops working, start with [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-The project has zero runtime dependencies. Source is plain MV3 JavaScript; only `eslint` and `prettier` ship as dev-deps.
+The project has zero runtime dependencies. Source is plain MV3 JavaScript; only `eslint`, `prettier` and `jsdom` (for tests) ship as dev-deps.
 
 ## Contact
 
