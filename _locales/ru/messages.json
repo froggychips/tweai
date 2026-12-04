@@ -143,5 +143,6 @@
   "cs_compose_ph_post": { "message": "Ваш промт к посту…" },
   "cs_compose_ph_dm": { "message": "Ваш промт к сообщению…" },
   "cs_compose_sending": { "message": "Отправка…" },
-  "cs_compose_error": { "message": "Ошибка генерации" }
+  "cs_compose_error": { "message": "Ошибка генерации" },
+  "cs_nocensor": { "message": "без цензуры" }
 }

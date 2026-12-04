@@ -215,8 +215,31 @@ async function collectDeepContext(article) {
   return tweets;
 }
 
-const cacheGet = key => new Promise(res => chrome.storage.local.get([key], o => res(o[key])));
-const cacheSet = (key, val) => new Promise(res => chrome.storage.local.set({ [key]: val }, res));
+// Кэш переводов в storage.local. Без ограничения он рос бесконечно и упирался
+// в квоту (~10 МБ), после чего set молча падал. Храним { v, at } и раз в
+// CACHE_PRUNE_EVERY записей удаляем самые старые сверх CACHE_MAX.
+const CACHE_PREFIX = 'tta:tr:';
+const CACHE_MAX = 2000;
+const CACHE_PRUNE_EVERY = 100;
+let cacheWrites = 0;
+
+const cacheGet = key => new Promise(res => chrome.storage.local.get([key], o => {
+  const e = o[key];
+  res(typeof e === 'string' ? e : e?.v); // string — запись старого формата
+}));
+
+async function cacheSet(key, val) {
+  await new Promise(res => chrome.storage.local.set({ [key]: { v: val, at: Date.now() } }, res));
+  if (++cacheWrites % CACHE_PRUNE_EVERY === 0) pruneCache().catch(() => {});
+}
+
+async function pruneCache() {
+  const all = await new Promise(res => chrome.storage.local.get(null, res));
+  const keys = Object.keys(all).filter(k => k.startsWith(CACHE_PREFIX));
+  if (keys.length <= CACHE_MAX) return;
+  keys.sort((a, b) => (all[a]?.at || 0) - (all[b]?.at || 0));
+  await new Promise(res => chrome.storage.local.remove(keys.slice(0, keys.length - CACHE_MAX), res));
+}
 
 function applyPrefsToBlock(block, prefs) {
   block.style.setProperty('--tta-font-family', prefs.fontFamily || 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial');
@@ -226,7 +249,7 @@ function applyPrefsToBlock(block, prefs) {
 }
 
 // === Block construction ===
-function buildBlock(auto) {
+function buildBlock(auto, replyStyle) {
   const wrap = document.createElement('div');
   wrap.className = 'tta-translation';
 
@@ -300,9 +323,13 @@ function buildBlock(auto) {
     const opt = document.createElement('option');
     opt.value = value;
     opt.textContent = label;
-    if (value === 'flirt') opt.selected = true;
+    if (value === (replyStyle || 'formal')) opt.selected = true;
     styleSelect.appendChild(opt);
   }
+  // Запоминаем выбор тона, чтобы он был по умолчанию в следующих твитах.
+  styleSelect.addEventListener('change', () => {
+    try { chrome.storage.sync.set({ replyStyle: styleSelect.value }); } catch {}
+  });
   styleLabel.appendChild(styleSelect);
 
   const personaLabel = document.createElement('label');
@@ -318,7 +345,7 @@ function buildBlock(auto) {
   const censorCheckbox = document.createElement('input');
   censorCheckbox.type = 'checkbox';
   censorCheckbox.dataset.ttaCensor = '';
-  censorLabel.append(censorCheckbox, document.createTextNode(' без цензуры'));
+  censorLabel.append(censorCheckbox, document.createTextNode(' ' + (tta_i18n('cs_nocensor') || 'no filter')));
 
   replyCtl.append(replyBtn, deepLabel, styleLabel, personaLabel, censorLabel);
 
@@ -398,9 +425,6 @@ function buildComposerLine() {
     e.stopPropagation();
     emojiPanel.hidden = !emojiPanel.hidden;
   });
-  document.addEventListener('click', e => {
-    if (!emojiPanel.contains(e.target) && e.target !== emojiBtn) emojiPanel.hidden = true;
-  }, true);
 
   input.addEventListener('keydown', async ev => {
     if (ev.key !== 'Enter' || ev.shiftKey) return;
@@ -437,10 +461,20 @@ function buildComposerLine() {
   return line;
 }
 
+// Один общий обработчик закрытия emoji-панелей на весь документ. Раньше каждый
+// твит вешал свой capture-listener на document и никогда не снимал его —
+// после долгого скролла на каждый клик срабатывали тысячи обработчиков.
+document.addEventListener('click', e => {
+  for (const panel of document.querySelectorAll('.tta-emoji-panel:not([hidden])')) {
+    const btn = panel.parentElement?.querySelector('.tta-emoji-btn');
+    if (!panel.contains(e.target) && e.target !== btn) panel.hidden = true;
+  }
+}, true);
+
 // === Action handlers ===
 async function runTranslate(block, text, target) {
   const transEl = block.querySelector('[data-tta-translation]');
-  const key = 'tta:tr:' + target + ':' + text.slice(0, 512);
+  const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
   const cached = await cacheGet(key);
   if (cached) {
     transEl.textContent = cached + ' (cached)';
@@ -449,7 +483,10 @@ async function runTranslate(block, text, target) {
   transEl.textContent = 'Translating…';
   try {
     const r = await chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } });
-    if (r?.ok) {
+    if (r?.ok && r.skipped) {
+      // Твит уже на нужном языке — перевод не показываем.
+      transEl.textContent = '';
+    } else if (r?.ok) {
       transEl.textContent = r.text;
       await cacheSet(key, r.text);
     } else {
@@ -525,7 +562,7 @@ async function attachToTweet(article) {
   const auto = !!prefs?.autoTranslateTweets;
   const defaultIso = prefs?.targetLanguage || 'auto';
 
-  const block = buildBlock(auto);
+  const block = buildBlock(auto, prefs?.replyStyle);
   applyPrefsToBlock(block, prefs || {});
   const anchor = TTASelectors.findTweetAnchor(article);
   anchor.insertAdjacentElement('afterend', block);
