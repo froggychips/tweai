@@ -59,15 +59,18 @@ const baseDefaults = {
   bgStyle: 'transparent',
   // OpenAI
   apiKey: '',
-  translateModel: 'gpt-4o-mini',
-  explainModel: 'gpt-4o',
-  replyModel: 'gpt-4o',
+  translateModel: 'gpt-6-luna',
+  explainModel: 'gpt-6.2-sol',
+  replyModel: 'gpt-6.2-sol',
   // Grok
   grokApiKey: '',
-  grokModel: 'grok-3-mini',
+  grokModel: 'grok-4.3',
   // Gemini
   geminiApiKey: '',
-  geminiModel: 'gemini-2.0-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
+  // DeepSeek
+  deepseekApiKey: '',
+  deepseekModel: 'deepseek-flash',
   // Per-feature routing
   translateAiProvider: 'openai',
   explainProvider: 'openai',
@@ -141,15 +144,18 @@ async function load() {
 
   // OpenAI
   $('apiKey').value = prefs.apiKey || '';
-  $('translateModel').value = prefs.translateModel || 'gpt-4o-mini';
-  $('explainModel').value = prefs.explainModel || 'gpt-4o';
-  $('replyModel').value = prefs.replyModel || 'gpt-4o';
+  setModelSelect('translateModel', prefs.translateModel || baseDefaults.translateModel);
+  setModelSelect('explainModel', prefs.explainModel || baseDefaults.explainModel);
+  setModelSelect('replyModel', prefs.replyModel || baseDefaults.replyModel);
   // Grok
   $('grokApiKey').value = prefs.grokApiKey || '';
-  $('grokModel').value = prefs.grokModel || 'grok-3-mini';
+  setModelSelect('grokModel', prefs.grokModel || baseDefaults.grokModel);
   // Gemini
   $('geminiApiKey').value = prefs.geminiApiKey || '';
-  $('geminiModel').value = prefs.geminiModel || 'gemini-2.0-flash';
+  setModelSelect('geminiModel', prefs.geminiModel || baseDefaults.geminiModel);
+  // DeepSeek
+  $('deepseekApiKey').value = prefs.deepseekApiKey || '';
+  setModelSelect('deepseekModel', prefs.deepseekModel || baseDefaults.deepseekModel);
   // Routing
   $('translateAiProvider').value = prefs.translateAiProvider || 'openai';
   $('explainProvider').value = prefs.explainProvider || 'openai';
@@ -390,6 +396,9 @@ async function save() {
     // Gemini
     geminiApiKey: $('geminiApiKey').value.trim(),
     geminiModel: $('geminiModel').value,
+    // DeepSeek
+    deepseekApiKey: $('deepseekApiKey').value.trim(),
+    deepseekModel: $('deepseekModel').value,
     // Routing
     translateAiProvider: $('translateAiProvider').value,
     explainProvider: $('explainProvider').value,
@@ -426,18 +435,51 @@ function flashSaved(label = 'Saved') {
   setTimeout(() => { btn.textContent = prev; }, 1200);
 }
 
+// Если у пользователя сохранена модель, которой нет в списке (своя или старая),
+// добавляем её опцией — иначе select молча показал бы первую и при Save затёр бы её.
+function setModelSelect(id, value) {
+  const sel = $(id);
+  if (!sel || !value) return;
+  if (![...sel.options].some(o => o.value === value)) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = value;
+    sel.appendChild(opt);
+  }
+  sel.value = value;
+}
+
+// DeepSeek не входит в обязательные host_permissions (иначе Chrome отключил бы
+// расширение у всех до подтверждения нового разрешения при обновлении),
+// поэтому доступ запрашиваем, когда пользователь вводит ключ DeepSeek.
+const OPTIONAL_PROVIDER_ORIGINS = { deepseek: ['https://api.deepseek.com/*'] };
+function requestProviderAccess(provider) {
+  const origins = OPTIONAL_PROVIDER_ORIGINS[provider];
+  if (!origins || !chromeApi?.permissions?.request) return Promise.resolve(true);
+  // Вызывается прямо из обработчика ввода — нужен пользовательский жест.
+  return chromeApi.permissions.request({ origins }).catch(() => false);
+}
+
 function wireAutoTest(inputId, storageKey, resultId, provider) {
   const input = $(inputId);
   const result = $(resultId);
   if (!input || !result) return;
   let timer = null;
+  let access = null;
   input.addEventListener('input', () => {
     clearTimeout(timer);
     const val = input.value.trim();
     if (!val) { result.textContent = ''; return; }
+    if (!access) access = requestProviderAccess(provider);
     result.textContent = '…';
     result.style.color = '';
     timer = setTimeout(async () => {
+      if (!(await access)) {
+        access = null;
+        result.textContent = '❌ ' + (i18n('msg_access_denied') || 'Access to the provider API was not granted');
+        result.style.color = 'var(--bad)';
+        return;
+      }
       await storageSet({ [storageKey]: val });
       const r = await sendMessage({ type: 'TTA_TEST_KEY', provider });
       if (!result) return;
@@ -522,9 +564,9 @@ function syncToggleButtons() {
 }
 
 async function updateProviderDisplay() {
-  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', replyProvider: 'openai' });
-  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey };
-  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini' };
+  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', replyProvider: 'openai' });
+  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey };
+  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek' };
   const active = prefs.replyProvider || 'openai';
   const hasKey = Boolean(keyMap[active]);
   const sub = $('card-provider-sub');
@@ -614,6 +656,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('reset').addEventListener('click', reset);
   wireAutoTest('apiKey', 'apiKey', 'testResult', 'openai');
   wireAutoTest('grokApiKey', 'grokApiKey', 'testGrokResult', 'grok');
+  wireAutoTest('deepseekApiKey', 'deepseekApiKey', 'testDeepseekResult', 'deepseek');
   wireAutoTest('geminiApiKey', 'geminiApiKey', 'testGeminiResult', 'gemini');
 
   // Provider card toggle

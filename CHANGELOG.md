@@ -2,6 +2,17 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [1.10.0] - 2026-12-04
+
+### Added
+- **DeepSeek** provider (OpenAI-compatible, `https://api.deepseek.com`): key + model (`deepseek-flash`, `deepseek-v4-pro`) in options, selectable for translate / explain / reply. Host access is requested on demand (`optional_host_permissions`) so existing installs are not disabled by a new permission prompt
+
+### Changed
+- Default models updated to currently supported ones (checked against provider docs 2026-12-04): OpenAI `gpt-6-luna` (translate) / `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`. `gemini-2.0-flash` (old default) was shut down on 2026-06-01; `gpt-5` / `gpt-5-mini` shut down 2026-12-11; `gpt-4o` snapshots 2027-01-14
+- On update, stored retired models (gpt-5*, gpt-4o*, gemini-1.5/2.0/2.5, grok-3*) are migrated to their documented replacements
+- Requests that fail because a model rejects `temperature` are retried without it; "model not found" errors now say which model to change in options
+- Saved model not in the dropdown is preserved (added as an option) instead of being silently overwritten on Save
+
 ## [1.9.1] - 2026-12-04
 
 ### Security
