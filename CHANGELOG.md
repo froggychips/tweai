@@ -13,6 +13,11 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - Requests that fail because a model rejects `temperature` are retried without it; "model not found" errors now say which model to change in options
 - Saved model not in the dropdown is preserved (added as an option) instead of being silently overwritten on Save
 
+### Documentation
+- README: four providers, Configure table, current default models, full permissions list (incl. `tabs`, `alarms`, optional DeepSeek), MCP section
+- New `tweai-mcp-server/README.md` (setup, token, endpoints, security)
+- PRIVACY / SECURITY / ARCHITECTURE / TROUBLESHOOTING / CONTRIBUTING / CWS_REVIEW / LAUNCH brought in line with the code (all endpoints incl. `i.pinimg.com` chill mode, key stripping, MCP hardening, health-check reading, provider-adding checklist)
+
 ## [1.9.1] - 2026-12-04
 
 ### Security

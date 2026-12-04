@@ -1,6 +1,6 @@
 # TweAI — AI Reply Assistant for X (Twitter)
 
-> Open-source Chrome extension that drafts AI replies on X / Twitter in your own voice, with personas, multilingual support, and your own OpenAI key. **No subscription. No backend. Your key, your data.**
+> Open-source Chrome extension that drafts AI replies on X / Twitter in your own voice, with personas, multilingual support, and your own OpenAI, Grok, Gemini or DeepSeek key. **No subscription. No backend. Your key, your data.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-yellow.svg)](https://developer.chrome.com/docs/extensions/mv3/intro/)
@@ -28,15 +28,16 @@ the same problem.
 
 ## Features
 
-- ✍️ **AI Reply with personas** — 5 built-in tech-creator personas (Founder, Engineer, Researcher, Casual, Flirt) plus your own custom personas with arbitrary system prompts.
+- ✍️ **AI Reply with personas** — 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) plus your own custom personas with arbitrary system prompts. Tone (formal / casual / flirt) defaults to formal and remembers your last choice.
 - 🪪 **Per-account memory** — different default persona depending on which X account is active in the tab.
 - 🤖 **Explain any tweet** — 2–3 bullet summary: gist, tone, context.
-- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, cached locally so you never re-translate the same tweet.
-- 🎯 **Deep context** — optionally include the author's last 5 tweets so the reply matches their thread.
+- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
+- 🎯 **Deep context** — optionally include the author's recent tweets (their replies in the current thread on a status page) so the reply matches the conversation.
 - 💬 **DM composer** — same prompt + Tweet flow for direct messages.
-- 💸 **Token budget** — daily soft-limit on input + output tokens; blocks API calls when exceeded.
-- 🩺 **Diagnostics** — one-click health check verifies key, provider connectivity, and that X DOM selectors still match.
-- 🔑 **BYOK** — your OpenAI (or Google Translate) key, stored locally. Nothing transits a server we control.
+- 🧠 **Four AI providers** — OpenAI, Grok (xAI), Google Gemini, DeepSeek. Pick a provider per task: translate, explain, reply.
+- 💸 **Token budget** — daily soft-limit on input + output tokens (resets at your local midnight); blocks API calls when exceeded.
+- 🩺 **Diagnostics** — one-click health check verifies keys of the providers you use, their connectivity, and that X DOM selectors still match on your open x.com tab.
+- 🔑 **BYOK** — your own API keys, stored in Chrome. Nothing transits a server we control.
 - 🌍 **Multilingual** — UI labels in English/Russian; replies in any of 12 languages or matching the source tweet.
 
 ## Install
@@ -49,7 +50,9 @@ git clone https://github.com/froggychips/tweai.git
 
 1. Open `chrome://extensions`
 2. Enable **Developer mode** (top-right)
-3. Click **Load unpacked** and select the `TweAI` directory
+3. Click **Load unpacked** and select the cloned `tweai` directory
+
+To update later: `git pull`, then click the reload ↻ icon on the TweAI card in `chrome://extensions` and reload your x.com tabs.
 
 ### From the Chrome Web Store
 
@@ -57,13 +60,23 @@ _Coming soon. The extension is currently in beta — install from source above._
 
 ## Configure
 
-1. After loading the extension, click its icon → **Options**.
-2. Paste your **OpenAI API key** (`sk-...`). [Get one at platform.openai.com](https://platform.openai.com/api-keys).
+1. After loading the extension, open its **Options**. On first run an onboarding wizard asks for a provider, a key and a target language.
+2. Paste a key for at least one provider:
+
+   | Provider | Key looks like | Get one |
+   |---|---|---|
+   | OpenAI | `sk-…` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
+   | Grok (xAI) | `xai-…` | [console.x.ai](https://console.x.ai) |
+   | Gemini | `AIza…` | [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey) |
+   | DeepSeek | `sk-…` | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
+
+   The key is tested automatically as you type. For DeepSeek, Chrome asks once for permission to reach `api.deepseek.com`.
 3. Optionally:
-   - Set a **default persona** (Tech Founder, Engineer, AI Researcher, Casual Tech, Flirt).
-   - Pick a **default reply language** (or `auto` to match your browser).
-   - Switch translation **provider** to Google Translate API if you have a key (cheaper for high-volume timeline translation).
-4. Click **Test API Key** to verify, then **Save**.
+   - In **Who does what**, choose a provider per task (translate / explain / reply).
+   - Pick models. Defaults: OpenAI `gpt-6-luna` (translate) and `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-flash`.
+   - Set a **default persona** and a **default reply language** (or `auto` to match your browser).
+   - Switch translation to the **Google Translate API** if you have a key (cheaper for high-volume timeline translation).
+4. Click **Save**.
 
 ## Usage
 
@@ -80,11 +93,18 @@ _Coming soon. The extension is currently in beta — install from source above._
 
 | Permission | What it's actually for |
 |---|---|
-| `storage` | Save your API key, preferences, custom personas, per-account rules. |
-| `scripting`, `activeTab` | Inject the in-page UI (buttons, submenu, composer). |
+| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. |
+| `scripting`, `activeTab` | Inject the in-page UI; the health check reads X's DOM on your open x.com tab. |
+| `tabs` | Find your open x.com tab for the health check; open the options page. |
 | `webNavigation` | Detect SPA navigation on x.com so the UI survives client-side routing. |
-| `clipboardWrite` | The Tweet button's clipboard fallback when the native composer isn't available. |
-| `host_permissions` | `api.openai.com`, `x.com`, `twitter.com`. |
+| `alarms` | Keep the service worker alive during long AI requests. |
+| `clipboardWrite` | Reserved for copy-to-clipboard; not used by the current code. |
+| `host_permissions` | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`. |
+| `optional_host_permissions` | `api.deepseek.com` (asked when you add a DeepSeek key), `127.0.0.1` / `localhost` (MCP gateway). |
+
+## MCP gateway (optional)
+
+`tweai-mcp-server/` is a small local Node service that fetches profiles and recent tweets from X's API with your browser cookies, so Deep context keeps working when X changes its page markup. It is not part of the Chrome Web Store package. Setup and security notes: [`tweai-mcp-server/README.md`](tweai-mcp-server/README.md).
 
 ## Privacy
 
@@ -103,6 +123,7 @@ The extension wraps tweet text in delimiters and explicitly instructs the model 
 - [x] Per-account persona memory (different voice on different X accounts)
 - [x] Token-budget and daily limits in Options
 - [x] Health-check (verify selectors and provider connectivity)
+- [x] DeepSeek provider
 - [ ] Chrome Web Store publication
 - [ ] Cloud-tier (24/7 monitoring, lead-gen pipeline) — for B2B; explicitly opt-in
 

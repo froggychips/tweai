@@ -11,7 +11,8 @@ Internal checklist before pushing a new version to the Chrome Web Store. Walk th
 - [ ] `default_locale: "en"` set; `_locales/en/messages.json` exists
 - [ ] `name` and `description` reference `__MSG_*__` not hardcoded text
 - [ ] `host_permissions` contains only what the extension actually calls
-- [ ] `optional_host_permissions` used for everything user-toggled (MCP, localhost)
+- [ ] `optional_host_permissions` used for everything user-toggled (DeepSeek, MCP / localhost)
+- [ ] No new required `host_permissions` compared to the previous release (a new one disables the extension for existing users until they accept)
 - [ ] No `<all_urls>` in matches or host_permissions
 - [ ] Icons present at 16/48/128 px in `icons/` and referenced from `action` + top-level `icons`
 
@@ -44,6 +45,7 @@ Internal checklist before pushing a new version to the Chrome Web Store. Walk th
   - Authentication info: API keys stored locally only (declare this)
   - User activity: not collected
   - Web content: tweet text is sent to user-configured AI provider only
+- [ ] Remote resources declared: ad blocker chill mode loads images from `i.pinimg.com`
 
 ### Permissions justification
 
@@ -55,12 +57,13 @@ For every permission in `manifest.json`, have a 1-sentence reason ready (CWS ask
 | `scripting` | Required for `chrome.scripting` calls from background script |
 | `activeTab` | Quick action on the current X tab without `<all_urls>` |
 | `webNavigation` | Detect SPA navigation on x.com to refresh injected UI |
-| `clipboardWrite` | Copy generated replies to clipboard on user action |
-| `tabs` | Open options page; iterate X tabs to broadcast settings updates |
+| `clipboardWrite` | Copy generated replies to clipboard on user action. **Not used by the current code — remove it or implement copy before submitting** |
+| `tabs` | Open options page; find the user's open X tab for the health check |
 | `alarms` | Keep service worker alive during long AI requests (>30s) |
 | host_permissions: `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com` | The user's AI provider endpoints |
 | host_permissions: `x.com`, `*.x.com`, `twitter.com`, `*.twitter.com` | Inject UI on the target sites |
-| optional `127.0.0.1`, `localhost` | User-toggled MCP gateway; requested at runtime if enabled |
+| optional `api.deepseek.com` | User's AI provider endpoint, requested when they add a DeepSeek key |
+| optional `127.0.0.1`, `localhost` | User-toggled local MCP gateway |
 
 ## Submission
 
