@@ -6,12 +6,12 @@
 
 | Data | Where | Why |
 |---|---|---|
-| Your API keys (OpenAI, Grok, Gemini, DeepSeek, Google Translate) and MCP token | `chrome.storage.sync` (synced across your Chrome profile) | Used by the extension's background service worker to call the provider on your behalf. Keys are not handed to the scripts running on x.com |
-| Your preferences (models, providers per task, language, persona, tone, budget) | `chrome.storage.sync` | Persist UI settings |
+| Your API keys (OpenAI, Grok, Gemini, DeepSeek, Google Translate) and MCP token | `chrome.storage.sync` (synced across your Chrome profile), or `chrome.storage.local` if you turned sync off | Used by the extension's background service worker to call the provider on your behalf. Keys are not handed to the scripts running on x.com |
+| Your preferences (models, providers per task, language, persona, tone, budget) | same place as the keys | Persist UI settings |
 | Translation cache (last 2000 translations) | `chrome.storage.local` | Avoid re-translating the same tweet |
 | Daily token usage, last viewed profile (bio, follower count), selector-health counters, ad-blocker stats | `chrome.storage.local` | Budget, Deep context, diagnostics |
 
-`chrome.storage.sync` is synced through your Google account. Switch to `chrome.storage.local` (planned option) if you don't want sync.
+By default settings (including API keys) live in `chrome.storage.sync` and are synced through your Google account. To keep them on this device only, turn off Options → **Where settings are stored** → *Sync settings and API keys through my Google account*: TweAI moves them to `chrome.storage.local` and deletes them from Chrome sync.
 
 ## What is sent off-device
 
@@ -40,7 +40,7 @@ Other outbound requests, only if you enable the feature:
 
 ## Removing data
 
-Uninstalling the extension wipes `chrome.storage.local`. To clear `storage.sync` immediately, click **Reset to defaults** in Options before uninstalling.
+Uninstalling the extension wipes `chrome.storage.local`. To clear synced settings immediately, click **Reset to defaults** in Options before uninstalling (or turn sync off, which removes them from Chrome sync).
 
 ## Contact
 

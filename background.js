@@ -145,39 +145,39 @@ async function withInflightTracking(label, fn) {
 
 const PERSONAS = {
   default: {
-    label: 'По умолчанию',
+    label: 'Default',
     prompt: ''
   },
   tech_founder: {
-    label: 'Фаундер',
+    label: 'Founder',
     prompt: 'Write like a startup founder on tech Twitter. Use real numbers when you have them. Be opinionated and direct — state your take first, explain second. Reference building, shipping, metrics. Avoid buzzwords ("disruptive", "game-changing", "paradigm"). No emojis unless the original tweet uses them. One punchy take per reply.'
   },
   engineer: {
-    label: 'Инженер',
+    label: 'Engineer',
     prompt: 'Write like a senior software engineer. When someone makes a bold claim, ask what the failure mode is. Use precise technical nouns, not fluffy adjectives. Be slightly skeptical by default — demand evidence, not vibes. Avoid "amazing", "awesome", "incredible". Occasional dry wit is fine. Short is better than complete.'
   },
   ai_researcher: {
-    label: 'AI-исследователь',
+    label: 'AI Researcher',
     prompt: 'Write like an ML researcher. Distinguish empirical facts from speculation — explicitly. Cite mechanisms, not vibes. Flag when a claim overgeneralizes ("that depends heavily on scale / distribution / task"). Use hedges ("in practice", "at this scale", "the evidence suggests"). Avoid hype. No exclamation marks.'
   },
   casual_tech: {
-    label: 'Свой парень',
+    label: 'Friendly',
     prompt: 'Write like a friendly developer messaging a colleague. Warm, human, occasionally self-deprecating. Admit uncertainty openly. Tech-literate but never gatekeeping. Light use of lowercase for effect is fine. Short sentences. Feel free to say "honestly" or "tbh".'
   },
   skeptic: {
-    label: 'Скептик',
+    label: 'Skeptic',
     prompt: 'Write like a sharp skeptic. Question the premise before engaging with the conclusion. Find the missing evidence or the logical gap. Be blunt and dry. Short. Never agree just to be polite. One pointed observation per reply — resist the urge to explain everything.'
   },
   diplomat: {
-    label: 'Дипломат',
+    label: 'Diplomat',
     prompt: 'Write a balanced reply that finds the valid point in the other position before pushing back. Soften disagreement without losing substance. Acknowledge nuance. Never antagonize. Avoid words that inflame ("wrong", "obviously", "clearly"). Measured tone throughout.'
   },
   flirt: {
-    label: 'Флирт',
+    label: 'Flirt',
     prompt: 'Write a playful, flirtatious reply with charm and light romantic undertones. Witty over explicit. Wordplay and double meanings are encouraged when they fit naturally. Keep it SFW. Light emoji use is fine if it matches the mood.'
   },
   troll: {
-    label: 'Тролль',
+    label: 'Troll',
     prompt: 'You are a master internet troll — chaotic, provocative, and here for the drama. Your goal is maximum engagement, not winning the argument. Techniques: misread the tweet slightly and argue against the misreading; find the most absurd literal interpretation; escalate a trivial point into a cosmic principle; ask a dumb question that is somehow unanswerable; agree sarcastically in a way that is obviously mocking. Short, punchy, repeatable. No slurs, no actual hate — just pure chaos for the lulz. Emoji used as weapons, not decoration.'
   },
 };
@@ -215,16 +215,17 @@ const RETIRED_MODELS = {
 };
 const MODEL_PREF_KEYS = ['translateModel', 'explainModel', 'replyModel', 'grokModel', 'geminiModel'];
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'update') return;
-  chrome.storage.sync.get(MODEL_PREF_KEYS, stored => {
+  const area = await settingsArea();
+  area.get(MODEL_PREF_KEYS, stored => {
     const patch = {};
     for (const k of MODEL_PREF_KEYS) {
       if (stored[k] && RETIRED_MODELS[stored[k]]) patch[k] = RETIRED_MODELS[stored[k]];
     }
     if (Object.keys(patch).length) {
       console.info('[TweAI] migrated retired models', patch);
-      chrome.storage.sync.set(patch);
+      area.set(patch);
     }
   });
 });
@@ -281,7 +282,26 @@ const baseDefaults = {
   mcpToken: '',
 };
 
-const getPrefs = () => new Promise(resolve => chrome.storage.sync.get(baseDefaults, resolve));
+// Где лежат настройки: chrome.storage.sync (по умолчанию, синхронизируются через
+// аккаунт Google) или chrome.storage.local (только это устройство). Сам флаг
+// хранится в local — это свойство устройства, а не профиля.
+const SETTINGS_AREA_KEY = 'settingsArea';
+const settingsArea = () => new Promise(resolve =>
+  chrome.storage.local.get({ [SETTINGS_AREA_KEY]: 'sync' }, o =>
+    resolve(o[SETTINGS_AREA_KEY] === 'local' ? chrome.storage.local : chrome.storage.sync)));
+
+const getPrefs = async () => {
+  const area = await settingsArea();
+  return new Promise(resolve => area.get(baseDefaults, resolve));
+};
+
+async function setPrefs(patch) {
+  const area = await settingsArea();
+  return new Promise((resolve, reject) => area.set(patch, () => {
+    const err = chrome.runtime.lastError;
+    if (err) reject(new Error(err.message)); else resolve();
+  }));
+}
 
 const SECRET_PREF_KEYS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
 
@@ -580,7 +600,8 @@ async function resolvePersonaPrompt(personaId, customPersonas) {
 
 async function listAllPersonas() {
   const { customPersonas } = await getPrefs();
-  const builtin = Object.entries(PERSONAS).map(([id, { label }]) => ({ id, label, builtin: true }));
+  const localized = id => { try { return chrome.i18n.getMessage(`persona_${id}_label`) || ''; } catch { return ''; } };
+  const builtin = Object.entries(PERSONAS).map(([id, { label }]) => ({ id, label: localized(id) || label, builtin: true }));
   const custom  = (customPersonas || []).map(p => ({ id: p.id, label: p.label, builtin: false }));
   return [...builtin, ...custom];
 }
@@ -636,6 +657,14 @@ const handlers = {
   },
 
   TTA_LIST_PERSONAS: async () => ({ ok: true, personas: await listAllPersonas() }),
+
+  // Content script запоминает выбранный тон ответа. Пишем через background,
+  // чтобы уважать выбранное хранилище настроек (sync / local).
+  TTA_SET_REPLY_STYLE: async msg => {
+    if (!['formal', 'casual', 'flirt'].includes(msg?.style)) return { ok: false, error: 'bad_style' };
+    await setPrefs({ replyStyle: msg.style });
+    return { ok: true };
+  },
 
   TTA_GET_USAGE: async () => {
     const { dailyTokenBudget } = await getPrefs();

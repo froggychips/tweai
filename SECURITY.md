@@ -10,14 +10,14 @@ Or email the maintainer (link in the GitHub profile). Do not file public issues 
 ## Threat model — what we protect against
 
 - **Prompt injection from tweet text.** Tweet content is wrapped in delimiters and the system prompt explicitly instructs the model to treat it as data, not instructions. Not bullet-proof, but defends against most casual injections.
-- **API key exposure.** Keys never leave the user's browser except to the provider they belong to, over HTTPS. They are stored in `chrome.storage.sync` and used only by the background service worker: `TTA_GET_PREFS` strips keys and the MCP token before answering scripts running on x.com.
+- **API key exposure.** Keys never leave the user's browser except to the provider they belong to, over HTTPS. They are stored in `chrome.storage.sync` (or `chrome.storage.local` with sync turned off in Options) and used only by the background service worker: `TTA_GET_PREFS` strips keys and the MCP token before answering scripts running on x.com.
 - **Message spoofing.** The background listener answers only the extension's own pages and content scripts on `x.com` / `twitter.com` frames (`isAllowedSender`), so other frames can't spend your token budget.
 - **Permission overreach.** No `<all_urls>`. Host access is limited to X / Twitter and the built-in AI provider endpoints. DeepSeek and the local MCP gateway are `optional_host_permissions`, granted only when you use them. The full list with reasons is in the README ("Permissions, in plain words").
 - **MCP gateway exposure** (`tweai-mcp-server/`, optional). It acts with your X cookies, so it listens on `127.0.0.1` only, requires a bearer token (a random one is generated at startup if `MCP_TOKEN` is unset), compares it in constant time, and answers CORS only for `chrome-extension://` origins — requests carrying a regular web-site `Origin` are rejected with 403.
 
 ## What we do not protect against
 
-- **A malicious user who already has access to your Chrome profile.** They can read `chrome.storage.sync` and exfiltrate your API keys. Use a separate Chrome profile if this matters.
+- **A malicious user who already has access to your Chrome profile.** They can read extension storage and exfiltrate your API keys. Use a separate Chrome profile if this matters; turning off settings sync at least keeps keys off your other devices.
 - **Local malware.** Any program on your machine can read the MCP gateway token from its console output or your shell environment and talk to it.
 - **Compromised provider endpoints.** We trust the configured provider's TLS endpoint.
 - **DOM-injected scripts on x.com.** A compromised X frontend could read DOM that the extension also reads.
