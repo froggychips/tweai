@@ -368,8 +368,8 @@ async function runHealth() {
   ul.className = 'health-list';
   for (const c of r.checks) {
     const li = document.createElement('li');
-    li.className = c.ok ? 'health-ok' : 'health-fail';
-    li.textContent = (c.ok ? '✅ ' : '❌ ') + c.name + (c.detail ? ' — ' + c.detail : '');
+    li.className = c.ok ? 'health-ok' : c.warn ? 'health-warn' : 'health-fail';
+    li.textContent = (c.ok ? '✅ ' : c.warn ? '⚠️ ' : '❌ ') + c.name + (c.detail ? ' — ' + c.detail : '');
     ul.appendChild(li);
   }
   out.appendChild(ul);
