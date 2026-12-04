@@ -2,7 +2,7 @@
 // Ported from ultimate_twitter_tool/src/content/ad-blocker.js
 
 (function () {
-    const DEBUG = true;
+    const DEBUG = false;
     function log(...args) { try { if (DEBUG) console.info('[TTA][ADBLOCK]', ...args); } catch (_) {} }
 
     const STORAGE_KEYS = {

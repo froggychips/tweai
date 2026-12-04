@@ -143,5 +143,6 @@
   "cs_compose_ph_post": { "message": "Your prompt for this post…" },
   "cs_compose_ph_dm": { "message": "Your prompt for this DM…" },
   "cs_compose_sending": { "message": "Sending…" },
-  "cs_compose_error": { "message": "Generation failed" }
+  "cs_compose_error": { "message": "Generation failed" },
+  "cs_nocensor": { "message": "no filter" }
 }

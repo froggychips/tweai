@@ -2,6 +2,22 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [1.9.1] - 2026-12-04
+
+### Security
+- MCP gateway: CORS answers only `chrome-extension://` origins (was `*`) and rejects requests from web-page origins; `MCP_TOKEN` is now mandatory — if unset, a random one-time token is generated and printed at startup; token compared in constant time
+- `TTA_GET_PREFS` no longer sends API keys / MCP token to the content script on x.com
+
+### Fixed
+- MCP gateway: `/tweets/:handle/recent` always returned `[]` (`userId` was never extracted from the profile)
+- AI Reply tone defaulted to **flirt** for everyone; now defaults to `formal` and remembers the last choice (`replyStyle`)
+- Translation made a second AI call (language detection) on every tweet and its result was unused; language is now detected locally via `chrome.i18n.detectLanguage`, and tweets already in the target language are not sent for translation
+- Each tweet added a document-level click listener that was never removed; replaced with a single shared listener
+- Translation cache in `storage.local` grew without limit until it hit the quota; now capped at 2000 entries with oldest-first pruning
+- Health check: "OpenAI key configured ❌" for users on Grok/Gemini — keys are checked only for providers selected in settings; X tab is found even when the options page is the active tab (#16)
+- Daily token budget resets at local midnight instead of UTC
+- "без цензуры" label is localized (`cs_nocensor`); ad-blocker debug logging off by default
+
 ## [1.9.0] - 2026-05-19
 
 Code-review series PR-1..PR-8: security hardening, i18n, architecture refactor, tooling, docs.

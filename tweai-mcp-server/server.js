@@ -16,19 +16,24 @@
  * Extension connects to http://localhost:3847/ with Bearer MCP_TOKEN.
  */
 
+const crypto = require("crypto");
 const express = require("express");
 
 const PORT = Number(process.env.MCP_PORT || 3847);
 const CT0 = process.env.TWITTER_CT0 || "";
 const AUTH_TOKEN = process.env.TWITTER_AUTH_TOKEN || "";
-const MCP_TOKEN = process.env.MCP_TOKEN || "";
+// Без токена сервер раньше был открыт всем, а значит любая локальная программа
+// или страница могла ходить к X от имени пользователя. Теперь токен обязателен:
+// если MCP_TOKEN не задан, генерируем случайный на время работы и печатаем его.
+const MCP_TOKEN_GENERATED = !process.env.MCP_TOKEN;
+const MCP_TOKEN = process.env.MCP_TOKEN || crypto.randomBytes(24).toString("base64url");
 
 // ── Auth check middleware ────────────────────────────────────────────────────
 
 function requireToken(req, res, next) {
-  if (!MCP_TOKEN) return next(); // no token configured → open (dev only)
-  const auth = req.headers["authorization"] || "";
-  if (auth === `Bearer ${MCP_TOKEN}`) return next();
+  const auth = Buffer.from(req.headers["authorization"] || "");
+  const expected = Buffer.from(`Bearer ${MCP_TOKEN}`);
+  if (auth.length === expected.length && crypto.timingSafeEqual(auth, expected)) return next();
   res.status(401).json({ ok: false, error: "MCP_UNAUTHORIZED" });
 }
 
@@ -85,6 +90,8 @@ async function fetchProfile(handle) {
     avatarUrl: legacy.profile_image_url_https?.replace("_normal", "_400x400") || null,
     verified: !!legacy.verified || !!u.is_blue_verified,
     profileUrl: `https://x.com/${legacy.screen_name || handle}`,
+    // Нужен для UserTweets: без него fetchRecentTweets всегда возвращал [].
+    userId: u.rest_id || null,
   };
 }
 
@@ -92,19 +99,16 @@ async function fetchProfile(handle) {
 async function fetchRecentTweets(handle, count = 5) {
   // First resolve userId
   const profile = await fetchProfile(handle);
-  if (!profile) return [];
+  if (!profile?.userId) return [];
 
   const variables = encodeURIComponent(JSON.stringify({
-    userId: profile.userId, // may be null — handled below
+    userId: profile.userId,
     count,
     includePromotedContent: false,
     withQuickPromoteEligibilityTweetFields: false,
     withVoice: false,
     withV2Timeline: true,
   }));
-
-  // If userId isn't available from profile, skip
-  if (!profile.userId) return [];
 
   const data = await xFetch(
     `https://x.com/i/api/graphql/V7H0Ap3_Hh2FyS75OCDO3Q/UserTweets?variables=${variables}`
@@ -143,9 +147,18 @@ async function fetchDmInbox() {
 const app = express();
 app.use(express.json());
 
-// CORS — extension calls from chrome-extension:// origin
+// CORS — отвечаем только расширениям (chrome-extension://). Раньше стоял "*",
+// и любой сайт в браузере мог прочитать ответы, сделанные с куками X.
+// Запросы с Origin обычных сайтов отклоняем целиком.
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = req.headers.origin;
+  if (origin && !/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+    return res.status(403).json({ ok: false, error: "MCP_ORIGIN_FORBIDDEN" });
+  }
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -157,7 +170,7 @@ app.get("/status", (req, res) => {
     ok: true,
     serverVersion: "0.1.0",
     configured: !!(CT0 && AUTH_TOKEN),
-    tokenRequired: !!MCP_TOKEN,
+    tokenRequired: true,
   });
 });
 
@@ -197,5 +210,9 @@ app.get("/dm/inbox", requireToken, async (req, res) => {
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`TweAI MCP gateway listening on http://127.0.0.1:${PORT}`);
   if (!CT0 || !AUTH_TOKEN) console.warn("⚠  TWITTER_CT0 / TWITTER_AUTH_TOKEN not set — API calls will fail");
-  if (!MCP_TOKEN) console.warn("⚠  MCP_TOKEN not set — server is open (dev mode)");
+  if (MCP_TOKEN_GENERATED) {
+    console.warn("⚠  MCP_TOKEN not set — generated a one-time token for this run.");
+    console.warn(`   Paste it into TweAI options → MCP → Token: ${MCP_TOKEN}`);
+    console.warn("   Set MCP_TOKEN env var to keep it stable across restarts.");
+  }
 });
