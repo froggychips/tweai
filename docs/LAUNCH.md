@@ -17,16 +17,16 @@ TweAI — AI Reply Assistant for X (Twitter)
 **Short description** (≤132 chars; first thing search shows):
 
 ```
-AI replies on X / Twitter in your voice. Personas, multilingual, your own OpenAI key. Open source, no subscription, no backend.
+AI replies on X / Twitter in your voice. Personas, multilingual, your own OpenAI / Grok / Gemini / DeepSeek key. Open source, no subscription, no backend.
 ```
 
 **Detailed description** (≤16,000 chars; the box on the listing page):
 
 ```
-TweAI is an open-source Chrome extension that drafts AI replies for X (Twitter) in your own voice. No subscription. No backend. Your OpenAI key, your data.
+TweAI is an open-source Chrome extension that drafts AI replies for X (Twitter) in your own voice. No subscription. No backend. Your own key (OpenAI, Grok, Gemini or DeepSeek), your data.
 
 WHY YOU MIGHT LIKE IT
-- Built-in tech-creator personas (Founder, Engineer, AI Researcher, Casual Tech, Flirt) — or write your own.
+- 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) — or write your own.
 - Per-account memory: a different default voice on each X account you use in the same browser.
 - Deep context: optionally include the post author's last 5 tweets so the reply matches their thread.
 - Translates the timeline lazily as you scroll; cached locally so you don't re-spend tokens on the same tweet.
@@ -36,19 +36,19 @@ WHY YOU MIGHT LIKE IT
 - One-click diagnostics if X redesigns their DOM.
 
 PRIVACY
-TweAI has no backend. Your API key, your prompts, and the AI responses go directly from your browser to OpenAI (or Google Translate, if you choose) over HTTPS. We do not see them. We do not have a server you could point at.
+TweAI has no backend. Your API key, your prompts, and the AI responses go directly from your browser to the AI provider you picked (or Google Translate, if you choose) over HTTPS. We do not see them. We do not have a server you could point at.
 
 SOURCE & LICENSE
 100% open source under Apache-2.0. Read the code, fork it, or send a PR:
 https://github.com/froggychips/tweai
 
 WHAT YOU NEED
-- An OpenAI API key (https://platform.openai.com/api-keys). The default translation model gpt-6-luna costs ~$0.10 per million input tokens — typically a fraction of a cent per reply.
+- An API key from OpenAI (https://platform.openai.com/api-keys), xAI, Google AI Studio or DeepSeek. The default translation model gpt-6-luna costs ~$0.10 per million input tokens — typically a fraction of a cent per reply.
 
 INSTALL
 1. Add to Chrome.
 2. Click the extension icon → Options.
-3. Paste your OpenAI key. Click Test.
+3. Pick a provider and paste its key — it's tested automatically.
 4. Open x.com. The 🤖 Explain, AI Reply, ✍️ Composer, and Tweet buttons will appear under each post.
 
 FEEDBACK & BUGS
@@ -83,7 +83,7 @@ Hey Product Hunt — I'm shipping TweAI today.
 Why I built it: every "AI reply" extension on the Chrome Store is a $9–29/mo subscription that wraps OpenAI behind a rate-limit and a generic "Great point! 🔥" tone. That's silly when you can BYOK and get unlimited replies for cents per call.
 
 What it does, briefly:
-• Drafts replies for X / Twitter in 5 built-in tech-creator personas — or write your own
+• Drafts replies for X / Twitter in 8 built-in personas — or write your own
 • Per-account memory: different voice on different X accounts you use
 • Multilingual: replies match the source tweet's language with one click
 • Translates timeline lazily, cached, so doom-scrolling doesn't burn tokens
@@ -91,7 +91,7 @@ What it does, briefly:
 
 What's deliberately missing:
 • No automation. This is an assistant — you press Send. Nothing posts on its own.
-• No telemetry, no backend, no subscription. Your OpenAI key, your data.
+• No telemetry, no backend, no subscription. Your own key — OpenAI, Grok, Gemini or DeepSeek.
 
 Built in plain MV3 — zero runtime dependencies, no bundler. ~700 LOC of content_script + 200 of background. Apache-2.0.
 
@@ -117,7 +117,7 @@ Goal: drive ~200–500 GitHub stars and ~500 Chrome installs in the first 48h. S
 Open-sourced an AI reply assistant for X today.
 
 It drafts replies in your voice with personas you can customize.
-Your own OpenAI key. No subscription. No backend.
+Your own AI key. No subscription. No backend.
 
 Built it for myself; figured I'd share. Apache-2.0.
 ```
@@ -131,7 +131,7 @@ Why I built it instead of paying $9/mo:
 
 every "AI reply for X" extension wraps OpenAI behind a rate-limit and a generic "Great point! 🔥" tone.
 
-BYOK + Apache-2.0 + 5 tech-creator personas (or write your own) gets you unlimited replies for cents per call.
+BYOK + Apache-2.0 + 8 personas (or write your own) gets you unlimited replies for cents per call.
 
 Code:
 github.com/froggychips/tweai
@@ -204,7 +204,7 @@ Every "AI reply for X" extension on the Chrome store is a $9–29/mo subscriptio
 TweAI is plain MV3 JavaScript, zero runtime dependencies. ~700 LOC of content_script + ~200 of background. Apache-2.0.
 
 What's there:
-- 5 built-in tech-creator personas (Founder, Engineer, AI Researcher, Casual Tech, Flirt) plus a custom-persona editor that takes any system prompt
+- 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) plus a custom-persona editor that takes any system prompt
 - Per-account memory: different default persona on different X accounts in the same browser
 - Lazy timeline translation with local cache (doom-scrolling doesn't burn tokens)
 - Daily token budget you can set in Options

@@ -67,7 +67,16 @@ New strings: add the key to both `en/messages.json` and `ru/messages.json`. Don'
 
 ## Provider additions
 
-To add a new AI provider, register it in the `PROVIDERS` registry in `background.js` with `keyField`, `label`, `buildRequest(apiKey, model, messages, temperature)` and `parseResponse(j)`. The dispatcher `callAI()` picks it up automatically. Make sure the new key field is also in `baseDefaults` and surfaced in `options.html`.
+To add a new AI provider:
+
+1. **`background.js`** — register it in `PROVIDERS`. If it speaks OpenAI chat-completions, one line is enough: `openAICompatible(URL, 'fooApiKey', 'Foo')`; otherwise provide `keyField`, `label`, `buildRequest(apiKey, model, messages, temperature)` and `parseResponse(j)`. Add `fooApiKey` / `fooModel` to `baseDefaults`, a default model to `DEFAULT_MODELS`, a `case` in `modelFor()`, and the key to `SECRET_PREF_KEYS`. `callAI()`, `TTA_TEST_KEY` and the health check pick it up automatically.
+2. **`manifest.json`** — add the API host to `optional_host_permissions`, not `host_permissions`: a new required host makes Chrome disable the extension for existing users until they accept it. Then add it to `OPTIONAL_PROVIDER_ORIGINS` in `options.js` so access is requested when the user types a key.
+3. **`options.html` / `options.js`** — a provider tab (key + model select + result div), an `<option>` in the three routing selects, defaults/load/save fields, `wireAutoTest(...)`, and the `updateProviderDisplay` maps.
+4. **Docs** — README (providers, Configure table, permissions), PRIVACY (endpoint), CWS_REVIEW (permission justification), CHANGELOG.
+
+## Model ids
+
+Providers retire models regularly. When changing defaults, check the provider's deprecations page, update `DEFAULT_MODELS` (background) and `baseDefaults` (options.js) plus the `<select>` options, and add shut-down ids to `RETIRED_MODELS` so existing users are migrated on update.
 
 ## Commits & PRs
 

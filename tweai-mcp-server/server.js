@@ -13,7 +13,9 @@
  *   npm install
  *   TWITTER_CT0=... TWITTER_AUTH_TOKEN=... MCP_TOKEN=your-secret node server.js
  *
- * Extension connects to http://localhost:3847/ with Bearer MCP_TOKEN.
+ * Extension connects to http://127.0.0.1:3847/ with Bearer MCP_TOKEN.
+ * If MCP_TOKEN is unset, a random token is generated and printed at startup.
+ * See README.md in this folder.
  */
 
 const crypto = require("crypto");

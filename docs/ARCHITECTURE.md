@@ -23,8 +23,9 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
    ┌─────────────────┴┐         ┌┴──────────────────────┐
    │ api.openai.com   │         │ 127.0.0.1:<port>/...  │
    │ api.x.ai (Grok)  │         │ tweai-mcp-server/     │
-   │ generativelang…  │         │                       │
-   │ (Gemini)         │         └───────────────────────┘
+   │ generativelang…  │         │ (bearer token,        │
+   │ (Gemini)         │         │  extension-only CORS) │
+   │ api.deepseek.com │         └───────────────────────┘
    └──────────────────┘
 ```
 
@@ -32,14 +33,18 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 
 ### Service worker (`background.js`)
 
-- **Settings store** (`baseDefaults` + `chrome.storage.sync`)
-- **Persona prompts** (`PERSONAS` constant)
-- **Provider registry** — `PROVIDERS = { openai, grok, gemini }`. Each entry has `keyField`, `label`, `buildRequest`, `parseResponse`. The dispatcher `callAI(provider, model, messages, temperature)` picks the right entry by name.
+- **Settings store** (`baseDefaults` + `chrome.storage.sync`). Default model ids live in `DEFAULT_MODELS`.
+- **Model migration** — on `runtime.onInstalled` with `reason: 'update'`, stored model ids listed in `RETIRED_MODELS` (shut down by the provider) are replaced with the documented successor. Custom model ids are left alone.
+- **Persona prompts** (`PERSONAS` constant, 8 built-in + `customPersonas` from settings).
+- **Provider registry** — `PROVIDERS = { openai, grok, deepseek, gemini }`. Each entry has `keyField`, `label`, `buildRequest`, `parseResponse`. OpenAI, Grok and DeepSeek share the chat-completions wire format and are built by `openAICompatible(url, keyField, label)`; Gemini has its own `generateContent` mapping. The dispatcher `callAI(provider, model, messages, temperature)` picks the entry by name; `modelFor(provider, feature, prefs)` picks the model (OpenAI has one per feature: translate / explain / reply; the others one per provider).
+- **Model quirks** — `isReasoningModel()` (o-series, gpt-5+) drops `temperature`. If a provider still answers HTTP 400 mentioning `temperature`, `callAI` retries once without it. 400/404 about the model becomes a "model unavailable — pick another in options" error.
 - **`aiFetch()`** — fetch wrapper with `AbortController` timeout (30s default) + exponential backoff retry on 429/5xx.
-- **Token budgeting** (`checkBudget` / `addUsage`) — daily quota stored under `usage:YYYY-MM-DD` in `chrome.storage.local`.
+- **Language detection** — `detectLanguageLocal()` uses `chrome.i18n.detectLanguage` (local, free); the AI is asked only when Chrome isn't confident. `TTA_TRANSLATE_TWEET` returns `skipped: true` without an AI call when the tweet is already in the target language.
+- **Token budgeting** (`checkBudget` / `addUsage`) — daily quota stored under `usage:YYYY-MM-DD` (user's local date) in `chrome.storage.local`.
 - **MCP client** — `mcpFetch` with 5-min in-memory cache; `mcpGetProfile`, `mcpGetRecentTweets`.
 - **SW keep-alive** — `chrome.alarms` registered while `inflightCount > 0`; `chrome.storage.session.tta_inflight_requests` tracks pending calls for restart visibility.
-- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN_TWEET`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_MCP_*`, etc. Each handler is `async msg => result`; the listener validates `sender` origin before dispatch.
+- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_DETECT_LANGUAGE`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_GET_USAGE` / `TTA_RESET_USAGE`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_OPEN_SETTINGS`, `TTA_MCP_*`. Each handler is `async (msg, sender) => result`; the listener validates `sender` origin before dispatch. `TTA_GET_PREFS` strips API keys and the MCP token (`SECRET_PREF_KEYS`) when the sender is a tab.
+- **Health check** — key + reachability only for providers selected in settings (plus reachability for any other configured key); X DOM probe runs on the active tab if it's X, otherwise on the most recently used open x.com tab; no X tab → warning, not failure.
 
 ### Content script (`content_script.js`)
 
@@ -48,7 +53,10 @@ Injected on `x.com` / `twitter.com` at `document_start`. Runs only in the top fr
 - **`boot()`** wires `MutationObserver` for the timeline, plus `scroll` / `popstate` / `visibilitychange` listeners (all funnel into `scheduleScan`).
 - **`scan()`** finds every `<article>` and DM composer and attaches UI (translate label, AI explain/reply submenu, compose box, etc).
 - **DOM lookups go through `window.TTASelectors`** — see `selectors.js`. Never embed `data-testid="…"` directly in this file.
-- **AI calls** go to `background.js` via `chrome.runtime.sendMessage({ type: 'TTA_…' })`. The content script never talks to AI providers directly.
+- **AI calls** go to `background.js` via `chrome.runtime.sendMessage({ type: 'TTA_…' })`. The content script never talks to AI providers directly and never sees API keys.
+- **Translation cache** — `tta:tr:<target>:<text>` entries `{ v, at }` in `chrome.storage.local`, pruned to the newest 2000 every 100 writes.
+- **Reply tone** — the style select defaults to `prefs.replyStyle` (`formal`) and writes the user's choice back to `chrome.storage.sync`.
+- **Emoji panels** — one shared capture-phase `click` listener on `document` closes open panels (no per-tweet listeners).
 
 ### `selectors.js`
 
@@ -62,7 +70,7 @@ Every call records success level into a local ring buffer, persisted to `chrome.
 
 ### Options page (`options.html` + `options.js`)
 
-Single page, no modules. Reads/writes `chrome.storage.sync` via `storageGet` / `storageSet`. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
+Single page, no modules. Reads/writes `chrome.storage.sync` via `storageGet` / `storageSet`. Key fields auto-test via `TTA_TEST_KEY` (`wireAutoTest`); for providers in `OPTIONAL_PROVIDER_ORIGINS` (DeepSeek) the first keystroke calls `chrome.permissions.request`. `setModelSelect()` keeps a saved model id that isn't in the dropdown instead of overwriting it. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
 
 Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` is unset.
 
@@ -70,11 +78,13 @@ Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` 
 
 - `dev-logger.js` — floating log overlay; opt-in via `chrome.storage.local.ttaDebugLogs` or unpacked dev build (no `update_url`).
 - `profile-scraper.js` — listens for `history.pushState` to detect profile navigation, scrapes basic data, stores in `chrome.storage.local.profileData`.
-- `ad-blocker.js` — separate content script entry; reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts.
+- `ad-blocker.js` — separate content script entry; reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts. "Chill mode" swaps them for cat pictures from `i.pinimg.com`. Debug logging is off (`DEBUG = false`).
 
 ### MCP gateway (optional, separate repo folder)
 
-`tweai-mcp-server/` is a tiny Node + Express service that wraps X's GraphQL endpoints. The extension talks to it via `mcpFetch` when `prefs.mcpUrl` is set. The fallback chain in `content_script.js` is **DOM scan → MCP (background-side cached) → local storage cache**.
+`tweai-mcp-server/` is a tiny Node + Express service that wraps X's GraphQL endpoints with the user's X cookies. The extension talks to it via `mcpFetch` when `prefs.mcpUrl` is set. It requires a bearer token and answers CORS only for `chrome-extension://` origins — see [its README](../tweai-mcp-server/README.md).
+
+Deep context (`collectDeepContext` in `content_script.js`) gathers author tweets in this order: **author's replies in the current thread (status page) → MCP recent tweets (background-side cached) → DOM scan of the timeline**, plus the profile bio/followers cached by `profile-scraper.js` in `chrome.storage.local.profileData`.
 
 The MCP server is excluded from the Chrome Web Store package — users who want it install it themselves.
 
@@ -82,8 +92,8 @@ The MCP server is excluded from the Chrome Web Store package — users who want 
 
 | Where | What |
 |---|---|
-| `chrome.storage.sync` | User settings: API keys (encrypted by Chrome), models, persona, custom personas, language, MCP URL |
-| `chrome.storage.local` | Token usage per day (`usage:YYYY-MM-DD`), profile cache, ad-blocker stats, dev-logger toggle, selector-health ring buffer |
+| `chrome.storage.sync` | User settings: API keys, models, providers per task, persona, reply tone (`replyStyle`), custom personas, language, budget, MCP URL + token |
+| `chrome.storage.local` | Translation cache (`tta:tr:*`, max 2000), token usage per day (`usage:YYYY-MM-DD`), profile cache, ad-blocker stats, dev-logger toggle, selector-health ring buffer |
 | `chrome.storage.session` | In-flight request tracker (cleared on SW restart) |
 | In-memory (SW) | MCP response cache (5 min TTL), inflight counter |
 
@@ -91,8 +101,9 @@ The MCP server is excluded from the Chrome Web Store package — users who want 
 
 Nothing. There is no backend server, no telemetry, no analytics. The extension's only outbound calls are:
 
-- The AI provider you chose (OpenAI / Grok / Gemini),
+- The AI provider you chose (OpenAI / Grok / Gemini / DeepSeek),
 - Google Translate (only if you enabled that path with a key),
-- Your own MCP server (only if you configured `mcpUrl`).
+- Your own MCP server (only if you configured `mcpUrl`),
+- `i.pinimg.com` cat pictures (only if you enabled the ad blocker's chill mode).
 
 If you see TweAI calling anything else in DevTools Network, that's a bug — please [file an issue](https://github.com/froggychips/tweai/issues).

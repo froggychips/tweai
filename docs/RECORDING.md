@@ -1,6 +1,6 @@
 # Recording the demo GIF
 
-The README references `docs/demo.gif`. Until it exists, the README shows a placeholder.
+The README embeds `docs/demo.gif`. Re-record it when the in-page UI changes noticeably.
 
 ## Suggested 6–10 second sequence
 
@@ -23,8 +23,4 @@ ffmpeg -i recording.mov -vf "fps=18,scale=900:-1:flags=lanczos" -f rawvideo -pix
   | gifski -o docs/demo.gif --fps 18 --width 900 --quality 85 -
 ```
 
-Keep it under 4 MB so GitHub's README renders it inline. After saving, replace the `[ TODO: demo.gif ]` placeholder in `README.md` with:
-
-```markdown
-![TweAI demo](docs/demo.gif)
-```
+Keep it under 4 MB so GitHub's README renders it inline, and save it over `docs/demo.gif`.
