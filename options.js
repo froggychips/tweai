@@ -1,6 +1,5 @@
 const chromeApi = typeof chrome !== 'undefined' ? chrome : undefined;
 const runtimeApi = chromeApi?.runtime;
-const storageSync = chromeApi?.storage?.sync;
 
 // chrome.i18n.getMessage с fallback на ключ — в options.html все строки имеют
 // англоязычный текст по умолчанию, так что отсутствие перевода не страшно.
@@ -38,57 +37,55 @@ function applyI18n(root = document) {
 
 const memoryStore = {};
 
-// Настройки живут в chrome.storage.sync (по умолчанию) или, если пользователь
-// выключил синхронизацию, в chrome.storage.local этого устройства. Флаг —
-// в local (см. settingsArea в background.js).
-const storageLocal = chromeApi?.storage?.local;
-const SETTINGS_AREA_KEY = 'settingsArea';
-// Ключи, которые переносятся при переключении хранилища.
-const SETTINGS_KEYS = () => [...new Set([
-  ...Object.keys(baseDefaults),
-  'customPersonas', 'accountPreferences', 'onboardingDone', 'replyStyle',
-  'deepseekApiKey', 'deepseekModel',
-])];
-
-const areaGet = (area, keys) => new Promise(resolve => area.get(keys, resolve));
-const areaSet = (area, values) => new Promise((resolve, reject) => area.set(values, () => {
-  const err = chromeApi?.runtime?.lastError;
-  if (err) reject(new Error(err.message)); else resolve();
-}));
-
-async function currentSettingsArea() {
-  if (!storageLocal) return 'sync';
-  const o = await areaGet(storageLocal, { [SETTINGS_AREA_KEY]: 'sync' });
-  return o[SETTINGS_AREA_KEY] === 'local' ? 'local' : 'sync';
+// Настройки читает и пишет background (getPrefs/setPrefs): только он знает, какие
+// ключи секретные (SECRET_PREF_KEYS) и в каком хранилище — sync или local — им
+// место (docs/adr/0001-secrets-storage.md). Без chrome.runtime — память.
+async function prefsRequest(msg) {
+  const r = await runtimeApi.sendMessage(msg);
+  if (!r?.ok) throw new Error(storageErrorText(r?.error));
+  return r;
 }
-async function settingsStore() {
-  return (await currentSettingsArea()) === 'local' ? storageLocal : storageSync;
+
+// Ошибки квоты chrome.storage.sync → понятный текст вместо «QUOTA_BYTES…».
+function storageErrorText(raw) {
+  const s = String(raw || 'unknown error').replace(/^Error: /, '');
+  if (s.includes('QUOTA_BYTES_PER_ITEM'))
+    return i18n('err_sync_quota_item') || 'One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only.';
+  if (s.includes('QUOTA_BYTES'))
+    return i18n('err_sync_quota_total') || 'Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above.';
+  if (s.includes('MAX_WRITE_OPERATIONS'))
+    return i18n('err_sync_rate') || 'Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again.';
+  return s;
+}
+
+function showStorageError(e) {
+  const hint = $('storageError');
+  if (!hint) return;
+  hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + e.message;
+  hint.hidden = false;
 }
 
 const storageGet = async defaults => {
-  const store = await settingsStore();
-  return store ? areaGet(store, defaults) : { ...defaults, ...memoryStore };
+  if (!runtimeApi?.sendMessage) return { ...defaults, ...memoryStore };
+  return (await prefsRequest({ type: 'TTA_PREFS_GET', defaults })).prefs;
 };
 
 // Отклоняется с ошибкой Chrome (например, превышена квота sync: 8 КБ на запись,
 // 100 КБ всего — длинные пользовательские персоны в неё не влезают).
 const storageSet = async values => {
-  const store = await settingsStore();
-  if (store) return areaSet(store, values);
-  Object.assign(memoryStore, values);
+  if (!runtimeApi?.sendMessage) { Object.assign(memoryStore, values); return; }
+  await prefsRequest({ type: 'TTA_PREFS_SET', patch: values });
 };
 
-// Переключение хранилища: копируем настройки в новое место, затем удаляем из
-// старого — иначе при выключении синхронизации ключи остались бы в sync.
-async function switchSettingsArea(toLocal) {
-  if (!storageSync || !storageLocal) return;
-  const from = toLocal ? storageSync : storageLocal;
-  const to = toLocal ? storageLocal : storageSync;
-  const keys = SETTINGS_KEYS();
-  const data = await areaGet(from, keys);
-  await areaSet(to, data);
-  await areaSet(storageLocal, { [SETTINGS_AREA_KEY]: toLocal ? 'local' : 'sync' });
-  await new Promise(resolve => from.remove(keys, resolve));
+async function loadStorageStatus() {
+  if (!runtimeApi?.sendMessage) return;
+  const st = await prefsRequest({ type: 'TTA_STORAGE_STATUS' });
+  if ($('syncSettings')) $('syncSettings').checked = st.syncSettings;
+  if ($('syncSecrets')) {
+    $('syncSecrets').checked = st.syncSecrets;
+    $('syncSecrets').disabled = !st.syncSettings;
+  }
+  if ($('secretsNotice')) $('secretsNotice').hidden = !st.notice;
 }
 
 const sendMessage = msg => {
@@ -179,7 +176,7 @@ let currentState = null;
 
 async function load() {
   const prefs = await storageGet(baseDefaults);
-  if ($('syncSettings')) $('syncSettings').checked = (await currentSettingsArea()) === 'sync';
+  await loadStorageStatus();
   currentState = {
     customPersonas: Array.isArray(prefs.customPersonas) ? prefs.customPersonas : [],
     accountPreferences: prefs.accountPreferences && typeof prefs.accountPreferences === 'object'
@@ -293,7 +290,13 @@ async function addCustomPersona() {
   }
   const id = 'custom_' + Date.now().toString(36);
   currentState.customPersonas.push({ id, label, prompt });
-  await storageSet({ customPersonas: currentState.customPersonas });
+  try {
+    await storageSet({ customPersonas: currentState.customPersonas });
+  } catch (e) {
+    currentState.customPersonas.pop();
+    showStorageError(e);
+    return;
+  }
   $('cpLabel').value = '';
   $('cpPrompt').value = '';
   renderCustomPersonas();
@@ -356,7 +359,13 @@ async function addAccountPref() {
     return;
   }
   currentState.accountPreferences[handle] = { persona };
-  await storageSet({ accountPreferences: currentState.accountPreferences });
+  try {
+    await storageSet({ accountPreferences: currentState.accountPreferences });
+  } catch (e) {
+    delete currentState.accountPreferences[handle];
+    showStorageError(e);
+    return;
+  }
   $('apHandle').value = '';
   renderAccountPrefs();
 }
@@ -432,11 +441,7 @@ async function save() {
     await saveFields();
   } catch (e) {
     flashSaved(i18n('msg_save_failed') || 'Not saved', true);
-    const hint = $('storageError');
-    if (hint) {
-      hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + e.message;
-      hint.hidden = false;
-    }
+    showStorageError(e);
     return;
   }
   if ($('storageError')) $('storageError').hidden = true;
@@ -713,20 +718,22 @@ document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
   load();
   $('save').addEventListener('click', save);
-  $('syncSettings')?.addEventListener('change', async e => {
-    const toLocal = !e.target.checked;
-    try {
-      await switchSettingsArea(toLocal);
-      if ($('storageError')) $('storageError').hidden = true;
-    } catch (err) {
-      e.target.checked = toLocal; // откат переключателя
-      const hint = $('storageError');
-      if (hint) {
-        hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + err.message;
-        hint.hidden = false;
+  for (const [id, field] of [['syncSettings', 'syncSettings'], ['syncSecrets', 'syncSecrets']]) {
+    $(id)?.addEventListener('change', async e => {
+      const on = e.target.checked;
+      try {
+        await prefsRequest({ type: 'TTA_STORAGE_MODE', [field]: on });
+        if ($('storageError')) $('storageError').hidden = true;
+      } catch (err) {
+        e.target.checked = !on; // откат переключателя
+        showStorageError(err);
       }
-    }
-    await load();
+      await load();
+    });
+  }
+  $('secretsNoticeOk')?.addEventListener('click', async () => {
+    $('secretsNotice').hidden = true;
+    await sendMessage({ type: 'TTA_STORAGE_NOTICE_SEEN' });
   });
   $('reset').addEventListener('click', reset);
   wireAutoTest('apiKey', 'apiKey', 'testResult', 'openai');

@@ -173,8 +173,15 @@
   "persona_flirt_label": { "message": "Flirt" },
   "persona_troll_label": { "message": "Troll" },
   "section_storage_title": { "message": "🔒 Where settings are stored" },
-  "label_sync_settings": { "message": "Sync settings and API keys through my Google account" },
+  "label_sync_settings": { "message": "Sync settings through my Google account" },
   "storage_hint": { "message": "Off: everything stays on this device only (also lifts Chrome's sync size limit, useful for long custom personas). Turning it off removes TweAI settings from Chrome sync, so your other devices lose them." },
   "msg_save_failed": { "message": "Not saved" },
-  "msg_save_failed_hint": { "message": "Chrome refused to save: " }
+  "msg_save_failed_hint": { "message": "Chrome refused to save: " },
+  "label_sync_secrets": { "message": "Sync API keys across my Chrome profiles" },
+  "sync_secrets_hint": { "message": "Off (default): API keys and tokens stay in this device's local storage and never leave it. On: they are also copied to Chrome sync. Turning it off removes them from Chrome sync, so other devices that relied on sync must enter them again." },
+  "secrets_notice": { "message": "New in this version: API keys are now kept on this device by default. Your keys were already syncing, so \"Sync API keys\" was turned on to keep things working as before. Turn it off to keep keys on this device only." },
+  "btn_got_it": { "message": "Got it" },
+  "err_sync_quota_item": { "message": "One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only." },
+  "err_sync_quota_total": { "message": "Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above." },
+  "err_sync_rate": { "message": "Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again." }
 }

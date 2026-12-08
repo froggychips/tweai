@@ -5,9 +5,13 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = fs.readFileSync(fileURLToPath(new URL('../../background.js', import.meta.url)), 'utf8');
 
-function makeArea(data) {
+// quota: { perItem, total } — как у chrome.storage.sync (8192 / 102400 байт):
+// при превышении set ничего не пишет и выставляет runtime.lastError.
+function makeArea(data, quota, runtime) {
+  const size = obj => Object.entries(obj).reduce((n, [k, v]) => n + new TextEncoder().encode(k + JSON.stringify(v)).length, 0);
   return {
     data,
+    QUOTA_BYTES_PER_ITEM: quota?.perItem,
     get(keys, cb) {
       let out = {};
       if (keys === null) out = { ...data };
@@ -16,7 +20,15 @@ function makeArea(data) {
       else { out = { ...keys }; for (const k of Object.keys(keys)) if (k in data) out[k] = data[k]; }
       cb(structuredClone(out));
     },
-    set(values, cb) { Object.assign(data, structuredClone(values)); cb && cb(); },
+    set(values, cb) {
+      let error;
+      if (quota && Object.entries(values).some(([k, v]) => size({ [k]: v }) > quota.perItem)) error = 'QUOTA_BYTES_PER_ITEM quota exceeded';
+      else if (quota && size({ ...data, ...values }) > quota.total) error = 'QUOTA_BYTES quota exceeded';
+      if (!error) Object.assign(data, structuredClone(values));
+      runtime.lastError = error ? { message: error } : undefined;
+      cb && cb();
+      runtime.lastError = undefined;
+    },
     remove(keys, cb) { for (const k of [].concat(keys)) delete data[k]; cb && cb(); },
   };
 }
@@ -30,9 +42,10 @@ function makeArea(data) {
  * @param {object[]} [opts.tabs]
  */
 export function loadBackground(opts = {}) {
-  const sync = makeArea(opts.sync || {});
-  const local = makeArea(opts.local || {});
-  const session = makeArea({});
+  const runtimeState = { lastError: undefined };
+  const sync = makeArea(opts.sync || {}, { perItem: 8192, total: 102400 }, runtimeState);
+  const local = makeArea(opts.local || {}, null, runtimeState);
+  const session = makeArea({}, null, runtimeState);
   const requests = [];
   let onInstalled = null;
   let onMessage = null;
@@ -42,7 +55,7 @@ export function loadBackground(opts = {}) {
     storage: { sync, local, session },
     runtime: {
       id: 'self',
-      lastError: undefined,
+      get lastError() { return runtimeState.lastError; },
       onInstalled: { addListener: f => { onInstalled = f; } },
       onMessage: { addListener: f => { onMessage = f; } },
       openOptionsPage: async () => {},
@@ -73,7 +86,7 @@ export function loadBackground(opts = {}) {
 
   // Без задержек между ретраями aiFetch.
   const fastSetTimeout = (fn, ms, ...a) => setTimeout(fn, Math.min(ms, 1), ...a);
-  const context = { chrome, fetch, console: { ...console, info() {}, warn() {} }, setTimeout: fastSetTimeout, clearTimeout, AbortController, AbortSignal, structuredClone };
+  const context = { chrome, fetch, console: { ...console, info() {}, warn() {} }, setTimeout: fastSetTimeout, clearTimeout, AbortController, AbortSignal, structuredClone, TextEncoder };
   vm.runInNewContext(SRC, context, { filename: 'background.js' });
 
   const send = (msg, sender = { id: 'self' }) => new Promise(resolve => {

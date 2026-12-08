@@ -216,6 +216,9 @@ const RETIRED_MODELS = {
 const MODEL_PREF_KEYS = ['translateModel', 'explainModel', 'replyModel', 'grokModel', 'geminiModel'];
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  // Перенос API-ключей из sync в local (ADR 0001). Для install тоже: на новом
+  // устройстве в sync уже могут лежать ключи с других профилей.
+  try { await migrateSecretsStorage(); } catch (e) { console.warn('[TweAI] secrets migration failed', e); }
   if (reason !== 'update') return;
   const area = await settingsArea();
   area.get(MODEL_PREF_KEYS, stored => {
@@ -290,17 +293,130 @@ const settingsArea = () => new Promise(resolve =>
   chrome.storage.local.get({ [SETTINGS_AREA_KEY]: 'sync' }, o =>
     resolve(o[SETTINGS_AREA_KEY] === 'local' ? chrome.storage.local : chrome.storage.sync)));
 
-const getPrefs = async () => {
-  const area = await settingsArea();
-  return new Promise(resolve => area.get(baseDefaults, resolve));
-};
+// API-ключи и токены (SECRET_PREF_KEYS) всегда лежат в chrome.storage.local.
+// В sync они дополнительно зеркалируются, только если пользователь включил
+// syncSecrets (opt-in, флаг устройства в local) и настройки вообще в sync.
+// Подробности и миграция — docs/adr/0001-secrets-storage.md.
+const SYNC_SECRETS_KEY = 'syncSecrets';
+const SECRETS_NOTICE_KEY = 'secretsStorageNotice';
+// Могут не влезть в sync (8 КБ на запись) — тогда уезжают в local этого устройства.
+const LARGE_PREF_KEYS = ['customPersonas', 'accountPreferences'];
+const SYNC_ITEM_LIMIT = chrome.storage.sync?.QUOTA_BYTES_PER_ITEM || 8192;
+// Все ключи настроек (для переноса между хранилищами).
+const prefKeys = () => [...new Set([...Object.keys(baseDefaults), ...SECRET_PREF_KEYS, 'onboardingDone'])];
+const isSecretKey = k => SECRET_PREF_KEYS.includes(k);
+
+const areaGet = (area, keys) => new Promise(resolve => area.get(keys, resolve));
+const areaCall = (area, method, arg) => new Promise((resolve, reject) => area[method](arg, () => {
+  const err = chrome.runtime.lastError;
+  if (err) reject(new Error(err.message)); else resolve();
+}));
+const syncItemBytes = (k, v) => new TextEncoder().encode(k + JSON.stringify(v)).length;
+
+// Однократно (флаг syncSecrets ещё не задан): ключи, уже лежащие в sync, копируем
+// в local и включаем opt-in — поведение для существующих пользователей не меняется,
+// ключи на других устройствах не удаляются. Иначе opt-in выключен.
+let secretsMigration = null;
+function migrateSecretsStorage() {
+  secretsMigration ||= (async () => {
+    const local = chrome.storage.local;
+    const o = await areaGet(local, [SYNC_SECRETS_KEY, SETTINGS_AREA_KEY]);
+    if (SYNC_SECRETS_KEY in o) return;
+    const synced = o[SETTINGS_AREA_KEY] === 'local' ? {} : await areaGet(chrome.storage.sync, SECRET_PREF_KEYS);
+    const found = Object.fromEntries(Object.entries(synced).filter(([, v]) => v));
+    if (!Object.keys(found).length) return areaCall(local, 'set', { [SYNC_SECRETS_KEY]: false });
+    await areaCall(local, 'set', { ...found, [SYNC_SECRETS_KEY]: true, [SECRETS_NOTICE_KEY]: true });
+    console.info('[TweAI] secrets copied from sync to local, sync opt-in kept on', Object.keys(found));
+  })().catch(e => { secretsMigration = null; throw e; });
+  return secretsMigration;
+}
+
+async function storageLayout() {
+  await migrateSecretsStorage();
+  const o = await areaGet(chrome.storage.local, { [SETTINGS_AREA_KEY]: 'sync', [SYNC_SECRETS_KEY]: false });
+  const sync = o[SETTINGS_AREA_KEY] !== 'local';
+  const syncSecrets = o[SYNC_SECRETS_KEY] === true;
+  return { sync, syncSecrets, secretsInSync: sync && syncSecrets };
+}
+
+// Только сохранённые значения (без дефолтов), каждый ключ — из своего хранилища.
+async function readStoredPrefs(keys, layout) {
+  const [l, s] = await Promise.all([
+    areaGet(chrome.storage.local, keys),
+    layout.sync ? areaGet(chrome.storage.sync, keys) : {},
+  ]);
+  const out = {};
+  for (const k of keys) {
+    let from;
+    if (isSecretKey(k)) from = layout.secretsInSync && k in s ? s : l;
+    else if (!layout.sync) from = l;
+    else from = LARGE_PREF_KEYS.includes(k) && k in l ? l : s; // переполнение sync → local
+    if (k in from) out[k] = from[k];
+  }
+  return out;
+}
+
+const getPrefs = async (defaults = baseDefaults) =>
+  ({ ...defaults, ...(await readStoredPrefs(Object.keys(defaults), await storageLayout())) });
+
+// Раскладывает patch по хранилищам. Ошибки Chrome (квота sync) пробрасываются.
+async function writePrefs(patch, layout) {
+  const toLocal = {}, toSync = {}, dropLocal = [];
+  for (const [k, v] of Object.entries(patch)) {
+    if (isSecretKey(k)) {
+      toLocal[k] = v;
+      if (layout.secretsInSync) toSync[k] = v;
+    } else if (!layout.sync || (LARGE_PREF_KEYS.includes(k) && syncItemBytes(k, v) > SYNC_ITEM_LIMIT)) {
+      toLocal[k] = v;
+    } else {
+      toSync[k] = v;
+      if (LARGE_PREF_KEYS.includes(k)) dropLocal.push(k);
+    }
+  }
+  // Сначала sync: если квота не пустила, local не трогаем.
+  if (Object.keys(toSync).length) await areaCall(chrome.storage.sync, 'set', toSync);
+  if (Object.keys(toLocal).length) await areaCall(chrome.storage.local, 'set', toLocal);
+  if (dropLocal.length) await areaCall(chrome.storage.local, 'remove', dropLocal);
+  return { toSync };
+}
 
 async function setPrefs(patch) {
-  const area = await settingsArea();
-  return new Promise((resolve, reject) => area.set(patch, () => {
-    const err = chrome.runtime.lastError;
-    if (err) reject(new Error(err.message)); else resolve();
-  }));
+  await writePrefs(patch, await storageLayout());
+}
+
+// Переключение «настройки в sync» / «ключи в sync»: переписываем всё в новую
+// раскладку и убираем копии оттуда, где им больше не место.
+async function setStorageMode({ syncSettings, syncSecrets }) {
+  const before = await storageLayout();
+  const keys = prefKeys();
+  const stored = await readStoredPrefs(keys, before);
+  const flags = {};
+  if (typeof syncSettings === 'boolean') flags[SETTINGS_AREA_KEY] = syncSettings ? 'sync' : 'local';
+  if (typeof syncSecrets === 'boolean') flags[SYNC_SECRETS_KEY] = syncSecrets;
+  await areaCall(chrome.storage.local, 'set', flags);
+  const after = await storageLayout();
+  let written;
+  try {
+    written = await writePrefs(stored, after);
+  } catch (e) {
+    await areaCall(chrome.storage.local, 'set', {
+      [SETTINGS_AREA_KEY]: before.sync ? 'sync' : 'local', [SYNC_SECRETS_KEY]: before.syncSecrets,
+    });
+    throw e;
+  }
+  if (before.sync && !after.sync) await areaCall(chrome.storage.sync, 'remove', keys);
+  else if (before.secretsInSync && !after.secretsInSync) await areaCall(chrome.storage.sync, 'remove', SECRET_PREF_KEYS);
+  if (!before.sync && after.sync) {
+    const moved = Object.keys(written.toSync).filter(k => !isSecretKey(k));
+    if (moved.length) await areaCall(chrome.storage.local, 'remove', moved);
+  }
+  return storageStatus();
+}
+
+async function storageStatus() {
+  const { sync, syncSecrets } = await storageLayout();
+  const o = await areaGet(chrome.storage.local, { [SECRETS_NOTICE_KEY]: false });
+  return { ok: true, syncSettings: sync, syncSecrets, notice: o[SECRETS_NOTICE_KEY] === true };
 }
 
 const SECRET_PREF_KEYS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
@@ -616,8 +732,30 @@ const handlers = {
   // Страницы самого расширения (options) получают всё.
   TTA_GET_PREFS: async (msg, sender) => {
     const prefs = await getPrefs();
-    if (sender?.tab) for (const k of SECRET_PREF_KEYS) delete prefs[k];
+    if (!isExtensionPage(sender)) for (const k of SECRET_PREF_KEYS) delete prefs[k];
     return { ok: true, prefs, uiLang: getUiLanguage() };
+  },
+
+  // Чтение/запись настроек со страницы options: раскладку по sync/local знает
+  // только background (SECRET_PREF_KEYS). Content script'ам — запрещено.
+  TTA_PREFS_GET: async (msg, sender) => {
+    if (!isExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+    const defaults = msg.defaults && typeof msg.defaults === 'object' ? msg.defaults : baseDefaults;
+    return { ok: true, prefs: await getPrefs(defaults) };
+  },
+  TTA_PREFS_SET: async (msg, sender) => {
+    if (!isExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+    await setPrefs(msg.patch || {});
+    return { ok: true };
+  },
+  TTA_STORAGE_STATUS: async (msg, sender) =>
+    isExtensionPage(sender) ? storageStatus() : { ok: false, error: 'forbidden' },
+  TTA_STORAGE_MODE: async (msg, sender) =>
+    isExtensionPage(sender) ? setStorageMode(msg) : { ok: false, error: 'forbidden' },
+  TTA_STORAGE_NOTICE_SEEN: async (msg, sender) => {
+    if (!isExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+    await areaCall(chrome.storage.local, 'remove', SECRETS_NOTICE_KEY);
+    return { ok: true };
   },
 
   TTA_DETECT_LANGUAGE: async msg => {
@@ -779,9 +917,14 @@ const handlers = {
 // и из собственных страниц (options/popup). Без проверки любой iframe в x.com мог бы
 // дёргать TTA_* и тратить чужой токен-бюджет.
 const ALLOWED_SENDER_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(x|twitter)\.com\//i;
+// Страница самого расширения (options/popup). Без sender.tab — встроенная options;
+// options.html, открытая вкладкой, приходит с tab, но с URL chrome-extension://<id>/.
+function isExtensionPage(sender) {
+  if (!sender?.id || sender.id !== chrome.runtime.id) return false;
+  return !sender.tab || (sender.url || '').startsWith(`chrome-extension://${chrome.runtime.id}/`);
+}
 function isAllowedSender(sender) {
-  // Сообщения из расширения (options/popup) приходят с sender.id === own extension id и без sender.tab.
-  if (sender?.id && sender.id === chrome.runtime.id && !sender.tab) return true;
+  if (isExtensionPage(sender)) return true;
   const url = sender?.tab?.url || sender?.url || '';
   return ALLOWED_SENDER_ORIGINS.test(url);
 }

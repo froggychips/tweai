@@ -52,6 +52,7 @@ export default [
         Error: 'readonly',
         AbortController: 'readonly',
         AbortSignal: 'readonly',
+        TextEncoder: 'readonly',
         MutationObserver: 'readonly',
         IntersectionObserver: 'readonly',
         InputEvent: 'readonly',
