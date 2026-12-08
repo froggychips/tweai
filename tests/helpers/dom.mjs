@@ -12,6 +12,8 @@ const CONTENT = read('content_script.js');
  * @param {object} [opts]
  * @param {string} [opts.url]
  * @param {(msg: any) => any} [opts.onMessage]  background stub; may return a Promise
+ * @param {(msg: any, port: {post: (m: any) => void, disconnected: boolean}) => any} [opts.onStream]
+ *   stub for the 'tta-stream' port; by default answers from onMessage as a single chunk
  */
 export function loadContentScript(body, opts = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><html><body>${body}</body></html>`, {
@@ -35,6 +37,40 @@ export function loadContentScript(body, opts = {}) {
   const localData = {};
   const messages = [];
   const onMessage = opts.onMessage || (() => ({ ok: true }));
+  const ports = [];
+  // По умолчанию порт отвечает как старый sendMessage: один вариант одним куском.
+  const defaultStream = async (msg, port) => {
+    const r = await onMessage(msg);
+    port.post({ type: 'start', variants: 1 });
+    if (r?.ok) {
+      port.post({ type: 'delta', index: 0, text: r.text });
+      port.post({ type: 'done', index: 0, text: r.text });
+    } else port.post({ type: 'error', index: 0, error: r?.error });
+    port.post({ type: 'end' });
+  };
+  const connect = ({ name } = {}) => {
+    const listeners = { message: [], disconnect: [] };
+    const stub = {
+      name,
+      posted: [],
+      disconnected: false,
+      post: m => { if (!stub.disconnected) for (const f of listeners.message) f(m); },
+      // Background side went away (service worker restart).
+      drop: () => { for (const f of listeners.disconnect) f(); },
+    };
+    ports.push(stub);
+    return {
+      name,
+      postMessage: msg => {
+        stub.posted.push(msg);
+        messages.push(msg);
+        Promise.resolve().then(() => (opts.onStream || defaultStream)(msg, stub));
+      },
+      disconnect: () => { stub.disconnected = true; },
+      onMessage: { addListener: f => listeners.message.push(f) },
+      onDisconnect: { addListener: f => listeners.disconnect.push(f) },
+    };
+  };
   window.chrome = {
     runtime: {
       id: 'self',
@@ -46,6 +82,7 @@ export function loadContentScript(body, opts = {}) {
         }
         return onMessage(msg);
       },
+      connect,
       openOptionsPage() {},
     },
     storage: {
@@ -64,7 +101,7 @@ export function loadContentScript(body, opts = {}) {
   window.eval(SELECTORS);
   window.eval(CONTENT);
   const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
-  return { window, document: window.document, run: code => window.eval(code), messages, observed, localData, tick };
+  return { window, document: window.document, run: code => window.eval(code), messages, ports, observed, localData, tick };
 }
 
 export const tweet = ({ handle = 'alice', text = 'Hello world', extra = '', social = '' } = {}) => `

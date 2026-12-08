@@ -29,6 +29,11 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - Anthropic Claude provider (Messages API; default model `claude-haiku-5-5`). Selectable per task in **Who does what**, covered by key auto-test and health check; Chrome asks for access to `api.anthropic.com` when you add a key
 - **Custom (OpenAI-compatible)** provider: base URL + optional key + model id — OpenRouter, Ollama, LM Studio and the like. Only the origin you type is requested at runtime (`optional_host_permissions` gains `https://*/*` as the pattern that covers it; nothing is granted at install)
 - **↻** next to each model list loads the provider's current models (`TTA_LIST_MODELS`, cached in `chrome.storage.local`); built-in defaults remain the fallback
+- Streaming replies: AI Reply and the ✍️ custom prompt show the text as the model writes it (OpenAI, Grok, DeepSeek, Gemini via SSE), with a Stop button (Esc in the prompt box) that cancels the provider request. Providers without a streaming hook answer in one chunk
+- Options → AI Assistant → **Reply drafts at once** (1–3): several drafts are generated in parallel and shown as cards; click one to use it with the Tweet button. Each draft is a separate AI call and counts toward the daily token limit
+
+### Fixed
+- Token usage written by parallel AI calls could overwrite each other (read-modify-write race in `addUsage`)
 
 ## [1.11.0] - 2026-12-04
 

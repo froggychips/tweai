@@ -29,6 +29,7 @@ the same problem.
 ## Features
 
 - ✍️ **AI Reply with personas** — 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) plus your own custom personas with arbitrary system prompts. Tone (formal / casual / flirt) defaults to formal and remembers your last choice.
+- ⚡ **Streaming replies & multiple drafts** — the reply appears word by word as the model writes it, with a Stop button; optionally generate 2–3 drafts at once (Options → AI Assistant) and click the one you like to use it.
 - 🪪 **Per-account memory** — different default persona depending on which X account is active in the tab.
 - 🤖 **Explain any tweet** — 2–3 bullet summary: gist, tone, context.
 - 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, at most 3 requests at a time; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
