@@ -26,6 +26,9 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - API keys and tokens (`SECRET_PREF_KEYS`) are no longer synced by default: they always live in `chrome.storage.local`. New opt-in Options → **Where settings are stored** → *Sync API keys across my Chrome profiles*. Existing users whose keys were in Chrome sync get them copied to local with the opt-in turned on (nothing is deleted from other devices) and a one-time notice. See `docs/adr/0001-secrets-storage.md`
 - Custom personas / per-account rules larger than Chrome's 8 KB sync item limit are kept in local storage instead of failing to save
 - Options reads and writes settings through the background, so sync quota errors (per item, total, write rate) show a readable message (en + ru), also when adding personas and per-account rules
+- Anthropic Claude provider (Messages API; default model `claude-haiku-5-5`). Selectable per task in **Who does what**, covered by key auto-test and health check; Chrome asks for access to `api.anthropic.com` when you add a key
+- **Custom (OpenAI-compatible)** provider: base URL + optional key + model id — OpenRouter, Ollama, LM Studio and the like. Only the origin you type is requested at runtime (`optional_host_permissions` gains `https://*/*` as the pattern that covers it; nothing is granted at install)
+- **↻** next to each model list loads the provider's current models (`TTA_LIST_MODELS`, cached in `chrome.storage.local`); built-in defaults remain the fallback
 
 ## [1.11.0] - 2026-12-04
 

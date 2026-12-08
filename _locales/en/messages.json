@@ -183,5 +183,22 @@
   "btn_got_it": { "message": "Got it" },
   "err_sync_quota_item": { "message": "One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only." },
   "err_sync_quota_total": { "message": "Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above." },
-  "err_sync_rate": { "message": "Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again." }
+  "err_sync_rate": { "message": "Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again." },
+  "tab_custom": { "message": "Custom" },
+  "provider_custom": { "message": "Custom (OpenAI-compatible)" },
+  "custom_hint": { "message": "Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once for access to this address." },
+  "label_base_url": { "message": "Base URL" },
+  "label_api_key_optional": { "message": "API key (optional)" },
+  "label_model_id": { "message": "Model id" },
+  "btn_test_connection": { "message": "Test connection" },
+  "btn_refresh_models_title": { "message": "Load the model list from the provider" },
+  "models_from_api": { "message": "From provider API" },
+  "msg_models_loaded": {
+    "message": "Models loaded: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "12" }
+    }
+  },
+  "msg_models_failed": { "message": "Could not load models: " },
+  "msg_custom_bad_url": { "message": "Enter an https:// URL or a localhost address" }
 }

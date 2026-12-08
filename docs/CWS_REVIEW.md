@@ -62,7 +62,9 @@ For every permission in `manifest.json`, have a 1-sentence reason ready (CWS ask
 | host_permissions: `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com` | The user's AI provider endpoints |
 | host_permissions: `x.com`, `*.x.com`, `twitter.com`, `*.twitter.com` | Inject UI on the target sites |
 | optional `api.deepseek.com` | User's AI provider endpoint, requested when they add a DeepSeek key |
-| optional `127.0.0.1`, `localhost` | User-toggled local MCP gateway |
+| optional `api.anthropic.com` | User's AI provider endpoint, requested when they add a Claude key |
+| optional `https://*/*` | Custom OpenAI-compatible provider (e.g. OpenRouter): only the one origin the user types is requested at runtime via `chrome.permissions.request`; nothing is granted at install |
+| optional `127.0.0.1`, `localhost` | User-toggled local MCP gateway; local custom provider (Ollama, LM Studio) |
 
 ## Submission
 

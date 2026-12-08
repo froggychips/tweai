@@ -17,12 +17,14 @@ Other settings live in `chrome.storage.sync` by default. To keep them on this de
 
 ## What is sent off-device
 
-When you trigger Translate, Explain, AI Reply, the Composer, a key test or the health check, the extension sends an HTTPS request **directly from your browser** to the provider you chose for that task:
+When you trigger Translate, Explain, AI Reply, the Composer, a key test, the health check or a model-list refresh (↻ in Options), the extension sends an HTTPS request **directly from your browser** to the provider you chose for that task:
 
 - OpenAI — `https://api.openai.com/v1/chat/completions`
 - Grok (xAI) — `https://api.x.ai/v1/chat/completions`
 - Google Gemini — `https://generativelanguage.googleapis.com/v1beta/models/…:generateContent`
 - DeepSeek — `https://api.deepseek.com/chat/completions`
+- Anthropic Claude — `https://api.anthropic.com/v1/messages`
+- Custom OpenAI-compatible provider — `<base URL you entered>/chat/completions` (e.g. OpenRouter, or Ollama / LM Studio on your own machine)
 - Google Translate — `https://translation.googleapis.com/language/translate/v2` (only if you opted into it for translation)
 
 The request contains the tweet text (and, with Deep context, the author's recent tweets / profile bio), your prompt, and your API key for that provider. Nothing passes through any server we control — there is no server we control.

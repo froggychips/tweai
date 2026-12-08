@@ -74,6 +74,7 @@
     .tb-free { background:#16a34a22; color:#16a34a; }
     .provider-tab { display:none; }
     .provider-tab.active { display:block; }
+    .model-refresh { flex:0 0 auto; padding:6px 10px; }
 
     /* ── appearance preview ─── */
     .ap-preview {
@@ -196,6 +197,8 @@
             <button class="tab-btn" data-tab="grok">Grok <span class="tab-badge tb-xai">xAI</span></button>
             <button class="tab-btn" data-tab="gemini">Gemini <span class="tab-badge tb-free">FREE</span></button>
             <button class="tab-btn" data-tab="deepseek">DeepSeek</button>
+            <button class="tab-btn" data-tab="anthropic">Claude</button>
+            <button class="tab-btn" data-tab="custom" data-i18n="tab_custom">Custom</button>
           </div>
           <div class="provider-tab active" id="ptab-openai">
             <label>
@@ -210,6 +213,7 @@
                 <option value="gpt-6.2-sol">gpt-6.2-sol (balanced)</option>
                 <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
             <label><span data-i18n="label_model_explain">Model — Explain</span>
               <select id="explainModel">
@@ -218,6 +222,7 @@
                 <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
                 <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
             <label><span data-i18n="label_model_reply">Model — Reply</span>
               <select id="replyModel">
@@ -226,6 +231,7 @@
                 <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
                 <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
           </div>
           <div class="provider-tab" id="ptab-grok">
@@ -240,6 +246,7 @@
                 <option value="grok-4.6">grok-4.6</option>
                 <option value="grok-4.7">grok-4.7 (best)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="grok" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
           </div>
           <div class="provider-tab" id="ptab-deepseek">
@@ -253,7 +260,41 @@
                 <option value="deepseek-flash" selected>deepseek-flash (cheap, fast)</option>
                 <option value="deepseek-v4-pro">deepseek-v4-pro (best)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="deepseek" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
+          </div>
+          <div class="provider-tab" id="ptab-anthropic">
+            <label>
+              <span><span data-i18n="label_api_key">API key</span> <a href="https://platform.claude.com/settings/keys" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
+              <input type="password" id="anthropicApiKey" placeholder="sk-ant-…"/>
+            </label>
+            <div id="testAnthropicResult" class="key-status"></div>
+            <label><span data-i18n="label_model">Model</span>
+              <select id="anthropicModel">
+                <option value="claude-haiku-5-5" selected>claude-haiku-5-5 (cheap, fast)</option>
+                <option value="claude-sonnet-5-5">claude-sonnet-5-5 (balanced)</option>
+                <option value="claude-opus-5-5">claude-opus-5-5 (best)</option>
+              </select>
+              <button type="button" class="btn model-refresh" data-provider="anthropic" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
+            </label>
+          </div>
+          <div class="provider-tab" id="ptab-custom">
+            <p class="hint" data-i18n="custom_hint">Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once for access to this address.</p>
+            <label><span data-i18n="label_base_url">Base URL</span>
+              <input type="url" id="customBaseUrl" placeholder="https://openrouter.ai/api/v1"/>
+            </label>
+            <label><span data-i18n="label_api_key_optional">API key (optional)</span>
+              <input type="password" id="customApiKey" placeholder="sk-…"/>
+            </label>
+            <label><span data-i18n="label_model_id">Model id</span>
+              <input type="text" id="customModel" list="customModelList" placeholder="llama3.3"/>
+              <datalist id="customModelList"></datalist>
+              <button type="button" class="btn model-refresh" data-provider="custom" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
+            </label>
+            <div class="row-btns">
+              <button type="button" class="btn" id="customTest" data-i18n="btn_test_connection">Test connection</button>
+            </div>
+            <div id="testCustomResult" class="key-status"></div>
           </div>
           <div class="provider-tab" id="ptab-gemini">
             <label>
@@ -267,6 +308,7 @@
                 <option value="gemini-3.6-flash">gemini-3.6-flash</option>
                 <option value="gemini-3.8-flash">gemini-3.8-flash (best stable)</option>
               </select>
+              <button type="button" class="btn model-refresh" data-provider="gemini" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
           </div>
         </div>
@@ -451,6 +493,8 @@
               <option value="openai">OpenAI</option>
               <option value="grok">Grok</option>
               <option value="deepseek">DeepSeek</option>
+              <option value="anthropic">Claude (Anthropic)</option>
+              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
             </select>
           </label>
           <label>
@@ -460,6 +504,8 @@
               <option value="grok">Grok</option>
               <option value="gemini">Gemini</option>
               <option value="deepseek">DeepSeek</option>
+              <option value="anthropic">Claude (Anthropic)</option>
+              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
             </select>
           </label>
           <label>
@@ -469,6 +515,8 @@
               <option value="grok">Grok</option>
               <option value="gemini">Gemini</option>
               <option value="deepseek">DeepSeek</option>
+              <option value="anthropic">Claude (Anthropic)</option>
+              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
             </select>
           </label>
         </section>

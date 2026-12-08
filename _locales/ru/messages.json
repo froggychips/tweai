@@ -183,5 +183,22 @@
   "btn_got_it": { "message": "Понятно" },
   "err_sync_quota_item": { "message": "Одна из настроек больше, чем позволяет синхронизация Chrome (8 КБ). Выключите синхронизацию выше, чтобы хранить настройки только на этом устройстве." },
   "err_sync_quota_total": { "message": "Хранилище синхронизации Chrome заполнено (100 КБ на все настройки TweAI). Сократите свои персоны или выключите синхронизацию выше." },
-  "err_sync_rate": { "message": "Слишком много сохранений подряд — синхронизация Chrome временно не принимает запись. Подождите минуту и сохраните ещё раз." }
+  "err_sync_rate": { "message": "Слишком много сохранений подряд — синхронизация Chrome временно не принимает запись. Подождите минуту и сохраните ещё раз." },
+  "tab_custom": { "message": "Свой" },
+  "provider_custom": { "message": "Свой (OpenAI-совместимый)" },
+  "custom_hint": { "message": "Любой OpenAI-совместимый API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome один раз спросит доступ к этому адресу." },
+  "label_base_url": { "message": "Базовый URL" },
+  "label_api_key_optional": { "message": "API-ключ (необязательно)" },
+  "label_model_id": { "message": "ID модели" },
+  "btn_test_connection": { "message": "Проверить соединение" },
+  "btn_refresh_models_title": { "message": "Загрузить список моделей у провайдера" },
+  "models_from_api": { "message": "Из API провайдера" },
+  "msg_models_loaded": {
+    "message": "Загружено моделей: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "12" }
+    }
+  },
+  "msg_models_failed": { "message": "Не удалось загрузить модели: " },
+  "msg_custom_bad_url": { "message": "Укажите адрес https:// или localhost" }
 }
