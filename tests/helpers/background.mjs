@@ -53,8 +53,9 @@ function makeArea(data, quota, runtime) {
  * @param {object} opts
  * @param {object} [opts.sync]  initial chrome.storage.sync
  * @param {object} [opts.local] initial chrome.storage.local
- * @param {(req: {url: string, headers: object, body: any}) => {status?: number, json?: any, text?: string, sse?: string[], hang?: boolean}} [opts.respond]
- *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted
+ * @param {(req: {url: string, headers: object, body: any}) => {status?: number, json?: any, text?: string, sse?: string[], hang?: boolean, pending?: boolean}} [opts.respond]
+ *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted;
+ *   pending: no response at all until the request is aborted (then fetch rejects)
  * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
  * @param {object[]} [opts.tabs]
  */
@@ -121,6 +122,14 @@ export function loadBackground(opts = {}) {
     const req = { url: String(url), headers: init.headers || {}, body };
     requests.push(req);
     const r = respond(req) || {};
+    if (r.pending) {
+      return new Promise((_, reject) =>
+        init.signal?.addEventListener('abort', () => {
+          req.aborted = true;
+          reject(new Error('AbortError'));
+        }),
+      );
+    }
     const status = r.status || 200;
     let stream;
     if (r.sse) {

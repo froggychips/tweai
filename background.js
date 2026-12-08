@@ -795,7 +795,8 @@ function modelFor(provider, feature, prefs) {
 const providerConfigured = (cfg, prefs) =>
   cfg.isConfigured ? cfg.isConfigured(prefs) : !!prefs[cfg.keyField];
 
-async function callAI(provider, model, messages, temperature) {
+// signal: optional AbortSignal (Stop in the reply UI) — cancels the provider request.
+async function callAI(provider, model, messages, temperature, { signal } = {}) {
   const cfg = PROVIDERS[provider] || PROVIDERS.openai;
   return withInflightTracking(`${provider}:${model}`, async () => {
     await checkBudget();
@@ -811,13 +812,13 @@ async function callAI(provider, model, messages, temperature) {
     let j;
     try {
       const req = cfg.buildRequest(apiKey, model, messages, temperature, { prefs });
-      j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
+      j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label, signal });
     } catch (e) {
       const msg = String(e);
       // Newer reasoning models may reject temperature — retry without it.
       if (typeof temperature === 'number' && /HTTP 400/.test(msg) && /temperature/i.test(msg)) {
         const req = cfg.buildRequest(apiKey, model, messages, undefined, { prefs });
-        j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
+        j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label, signal });
       } else if (/HTTP (400|404)/.test(msg) && /model/i.test(msg)) {
         throw new Error(
           `${cfg.label}: model "${model}" is unavailable — pick another one in TweAI options. (${msg.slice(0, 200)})`,
@@ -1003,7 +1004,7 @@ const STREAM_IDLE_TIMEOUT_MS = 30000;
 async function callAIStream(provider, model, messages, temperature, { onDelta, signal } = {}) {
   const cfg = PROVIDERS[provider] || PROVIDERS.openai;
   const oneShot = async () => {
-    const text = await callAI(provider, model, messages, temperature);
+    const text = await callAI(provider, model, messages, temperature, { signal });
     if (signal?.aborted) throw new Error(`${cfg.label}: aborted`);
     if (text) onDelta?.(text);
     return text;

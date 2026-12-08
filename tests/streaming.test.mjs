@@ -318,3 +318,15 @@ test('port: Claude reply streams, request has stream:true and no temperature, us
   assert.equal('temperature' in body, false);
   assert.deepEqual(bg.local[today()], { input: 11, output: 4, calls: 1 });
 });
+
+test('port: Stop also aborts the one-shot fallback (provider without a stream hook)', async () => {
+  const bg = loadBackground({ sync: { apiKey: 'k' }, respond: () => ({ pending: true }) });
+  bg.run('delete PROVIDERS.openai.parseStreamEvent');
+  const c = bg.connect(reply);
+  for (let i = 0; i < 50 && !bg.requests.length; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(bg.requests.length, 1, 'fallback request started');
+  c.disconnect();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(bg.requests[0].aborted, true);
+  assert.ok(!c.received.some(m => m.type === 'done'));
+});

@@ -594,8 +594,19 @@ async function exportDiagReport() {
 // === Save / reset / test ===
 
 async function save() {
+  // Custom provider: ask for host access here too, not only on Test connection / ↻ —
+  // otherwise a provider set up with just Save is blocked by Chrome. Must run before
+  // any await so it still counts as part of the click gesture.
+  const customAccess =
+    $('customBaseUrl')?.value.trim() && customOriginPattern($('customBaseUrl').value)
+      ? requestProviderAccess('custom')
+      : null;
   try {
     await saveFields();
+    if (customAccess && !(await customAccess)) {
+      flashSaved(i18n('msg_access_denied') || 'Access to the provider API was not granted', true);
+      return;
+    }
   } catch (e) {
     flashSaved(i18n('msg_save_failed') || 'Not saved', true);
     showStorageError(e);
