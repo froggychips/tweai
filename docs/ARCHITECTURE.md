@@ -84,7 +84,12 @@ Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` 
 
 ### MCP gateway (optional, separate repo folder)
 
-`tweai-mcp-server/` is a tiny Node + Express service that wraps X's GraphQL endpoints with the user's X cookies. The extension talks to it via `mcpFetch` when `prefs.mcpUrl` is set. It requires a bearer token and answers CORS only for `chrome-extension://` origins — see [its README](../tweai-mcp-server/README.md).
+`tweai-mcp-server/` is a small Node service that wraps X's GraphQL endpoints with the user's X cookies. One X client (`x-client.js`) is shared by two front ends:
+
+- `http.js` — Express HTTP gateway on `127.0.0.1` (default mode). The extension talks to it via `mcpFetch` when `prefs.mcpUrl` is set, using only `GET /profiles/:handle` and `GET /tweets/:handle/recent`. It requires a bearer token and answers CORS only for `chrome-extension://` origins.
+- `mcp.js` — MCP server over stdio (`node server.js --stdio`, `@modelcontextprotocol/sdk`) with read-only tools `get_profile`, `get_recent_tweets`, `search_tweets` for agents such as Claude Desktop / Claude Code.
+
+GraphQL query ids rotate, so `x-client.js` resolves them at startup (and again after a 400/404) from x.com's `main.<hash>.js` bundle, with built-in fallbacks and `X_QID_*` env overrides — see [its README](../tweai-mcp-server/README.md).
 
 Deep context (`collectDeepContext` in `content_script.js`) gathers author tweets in this order: **author's replies in the current thread (status page) → MCP recent tweets (background-side cached) → DOM scan of the timeline**, plus the profile bio/followers cached by `profile-scraper.js` in `chrome.storage.local.profileData`.
 

@@ -2,6 +2,19 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- MCP server 0.2.0: `node tweai-mcp-server/server.js --stdio` is now a real MCP server (`@modelcontextprotocol/sdk`) with read-only tools `get_profile`, `get_recent_tweets`, `search_tweets` (X SearchTimeline, "Latest") for Claude Desktop, Claude Code and other MCP clients; the HTTP gateway for the extension stays the default mode with the same API
+- MCP server: GraphQL query ids are resolved from x.com's `main.<hash>.js` at startup and again after a 400/404 (one retry), with built-in fallbacks and `X_QID_*` env overrides
+- MCP server: unit tests (`npm test` in `tweai-mcp-server/`, mocked `fetch`) and a `mcp-server` CI job
+
+### Changed
+- MCP server split into `x-client.js` (shared X client), `http.js` (gateway) and `mcp.js` (stdio); handles are validated against X's format (`400 MCP_BAD_HANDLE` in HTTP mode); `UserTweets` now sends a features set and reads both `timeline_v2` and `timeline` responses
+
+### Removed
+- MCP server: `GET /dm/inbox` (read private DMs, unused by the extension)
+
 ## [1.11.0] - 2026-12-04
 
 ### Added

@@ -101,9 +101,14 @@ _Coming soon. The extension is currently in beta — install from source above._
 | `host_permissions` | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`. |
 | `optional_host_permissions` | `api.deepseek.com` (asked when you add a DeepSeek key), `127.0.0.1` / `localhost` (MCP gateway). |
 
-## MCP gateway (optional)
+## MCP server (optional)
 
-`tweai-mcp-server/` is a small local Node service that fetches profiles and recent tweets from X's API with your browser cookies, so Deep context keeps working when X changes its page markup. It is not part of the Chrome Web Store package. Setup and security notes: [`tweai-mcp-server/README.md`](tweai-mcp-server/README.md).
+`tweai-mcp-server/` is a small local Node service that reads X profiles, recent tweets and search results from X's API with your X cookies. It runs in two modes:
+
+- `node server.js --stdio` — a real MCP server (tools `get_profile`, `get_recent_tweets`, `search_tweets`) for Claude Desktop, Claude Code or any MCP client.
+- `node server.js` — the HTTP gateway TweAI uses for Deep context, so it keeps working when X changes its page markup.
+
+It is not part of the Chrome Web Store package. Setup, Claude Code / Claude Desktop config and security notes: [`tweai-mcp-server/README.md`](tweai-mcp-server/README.md).
 
 ## Privacy
 
