@@ -233,3 +233,61 @@ test('port: HTTP 400 on the streaming request falls back to the non-streaming pa
   assert.equal(bg.requests[0].body.stream, true);
   assert.ok(!('temperature' in bg.requests.at(-1).body));
 });
+
+// Anthropic Messages API SSE: named events, input usage in message_start,
+// cumulative output usage in message_delta.
+const claudeSse = (deltas, { input = 11, output = 4 } = {}) => {
+  const ev = (type, body) => `event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`;
+  return [
+    ev('message_start', { message: { usage: { input_tokens: input, output_tokens: 1 } } }),
+    ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
+    ev('ping', {}),
+    ...deltas.map(d => ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: d } })),
+    ev('content_block_stop', { index: 0 }),
+    ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: output } }),
+    ev('message_stop', {}),
+  ];
+};
+
+test('Claude parseStreamEvent: text deltas, skips thinking, usage split, error', () => {
+  const bg = loadBackground();
+  const parse = bg.run('PROVIDERS.anthropic.parseStreamEvent');
+  assert.deepEqual(
+    plain(parse(JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } }))),
+    { delta: 'Hi' },
+  );
+  assert.equal(
+    parse(JSON.stringify({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'hmm' } })),
+    null,
+  );
+  assert.deepEqual(
+    plain(parse(JSON.stringify({ type: 'message_start', message: { usage: { input_tokens: 3, output_tokens: 1 } } }))),
+    { usage: { input_tokens: 3 } },
+  );
+  assert.deepEqual(plain(parse(JSON.stringify({ type: 'message_stop' }))), { done: true });
+  assert.equal(parse(JSON.stringify({ type: 'ping' })), null);
+  assert.throws(
+    () => parse(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } })),
+    /Claude stream error: Overloaded/,
+  );
+});
+
+test('port: Claude reply streams, request has stream:true and no temperature, usage merged', async () => {
+  const bg = loadBackground({
+    local: { anthropicApiKey: 'sk-ant', syncSecrets: false },
+    sync: { replyProvider: 'anthropic' },
+    respond: () => ({ sse: claudeSse(['Hel', 'lo']) }),
+  });
+  const received = plain(await bg.connect(reply).ended);
+  assert.deepEqual(
+    received.filter(m => m.type === 'delta').map(m => m.text),
+    ['Hel', 'lo'],
+  );
+  assert.deepEqual(received.find(m => m.type === 'done'), { type: 'done', index: 0, text: 'Hello' });
+  const { url, headers, body } = bg.requests[0];
+  assert.equal(url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(headers['x-api-key'], 'sk-ant');
+  assert.equal(body.stream, true);
+  assert.equal('temperature' in body, false);
+  assert.deepEqual(bg.local[today()], { input: 11, output: 4, calls: 1 });
+});

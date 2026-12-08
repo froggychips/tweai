@@ -595,11 +595,12 @@ const PROVIDERS = {
     keyField: 'anthropicApiKey',
     label: 'Claude',
     // temperature не передаём: текущие модели Claude отвечают на неё 400.
-    buildRequest: (apiKey, model, messages) => {
+    buildRequest: (apiKey, model, messages, _temperature, { stream = false } = {}) => {
       const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
       const body = {
         model,
         max_tokens: ANTHROPIC_MAX_TOKENS,
+        ...(stream ? { stream: true } : {}),
         messages: messages
           .filter(m => m.role !== 'system')
           .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
@@ -612,6 +613,25 @@ const PROVIDERS = {
       text: (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim(),
       usage: j.usage,
     }),
+    // Messages API SSE: input tokens arrive in message_start, output tokens (cumulative)
+    // in message_delta — callAIStream merges usage from both. thinking_delta is skipped.
+    parseStreamEvent: data => {
+      const j = JSON.parse(data);
+      switch (j.type) {
+        case 'error':
+          throw new Error(`Claude stream error: ${j.error?.message || JSON.stringify(j.error)}`);
+        case 'message_start':
+          return { usage: { input_tokens: j.message?.usage?.input_tokens || 0 } };
+        case 'content_block_delta':
+          return j.delta?.type === 'text_delta' ? { delta: j.delta.text || '' } : null;
+        case 'message_delta':
+          return j.usage?.output_tokens != null ? { usage: { output_tokens: j.usage.output_tokens } } : null;
+        case 'message_stop':
+          return { done: true };
+        default:
+          return null; // ping, content_block_start/stop
+      }
+    },
   },
   gemini: {
     keyField: 'geminiApiKey',
@@ -879,7 +899,8 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
           if (finished) return;
           const ev = cfg.parseStreamEvent(data);
           if (!ev) return;
-          if (ev.usage) usage = ev.usage;
+          // Merge: Claude splits input/output usage across two events; others send it whole.
+          if (ev.usage) usage = { ...usage, ...ev.usage };
           if (ev.delta) { text += ev.delta; onDelta?.(ev.delta); }
           if (ev.done) finished = true;
         });
