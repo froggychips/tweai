@@ -1,7 +1,7 @@
 // Loads selectors.js + content_script.js into a jsdom window with a fake chrome.*.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { JSDOM } from 'jsdom';
+import { JSDOM, VirtualConsole } from 'jsdom';
 
 const read = p => fs.readFileSync(fileURLToPath(new URL('../../' + p, import.meta.url)), 'utf8');
 const SELECTORS = read('selectors.js');
@@ -75,3 +75,109 @@ export const tweet = ({ handle = 'alice', text = 'Hello world', extra = '', soci
     ${extra}
     <button data-testid="reply"></button>
   </article>`;
+
+// --- Generic loader for the other content scripts and the options page ---
+
+// chrome.storage area that answers both callback and promise calls.
+export function makeStorageArea(data = {}) {
+  const pick = keys => {
+    if (keys === null || keys === undefined) return { ...data };
+    if (typeof keys === 'string') return keys in data ? { [keys]: data[keys] } : {};
+    if (Array.isArray(keys)) {
+      return Object.fromEntries(keys.filter(k => k in data).map(k => [k, data[k]]));
+    }
+    return Object.fromEntries(Object.keys(keys).map(k => [k, k in data ? data[k] : keys[k]]));
+  };
+  const reply = (value, cb) => (cb ? void cb(value) : Promise.resolve(value));
+  return {
+    data,
+    get: (keys, cb) => reply(structuredClone(pick(keys)), cb),
+    set(values, cb) {
+      Object.assign(data, structuredClone(values));
+      return reply(undefined, cb);
+    },
+    remove(keys, cb) {
+      for (const k of [].concat(keys)) delete data[k];
+      return reply(undefined, cb);
+    },
+  };
+}
+
+/**
+ * Loads repo scripts into a fresh jsdom window with a fake chrome.*.
+ * Call close() when done: the scripts start intervals.
+ * @param {string[]} files  repo-relative script paths, evaluated in order
+ * @param {object} [opts]
+ * @param {string} [opts.html]  full document (default: `body` wrapped in a minimal page)
+ * @param {string} [opts.body]  HTML placed into <body> when `html` is not given
+ * @param {string} [opts.url]
+ * @param {object} [opts.local]  initial chrome.storage.local
+ * @param {object} [opts.sync]   initial chrome.storage.sync
+ * @param {(msg: any) => any} [opts.onMessage]  background stub for runtime.sendMessage
+ * @param {(key: string, subs?: any) => string} [opts.getMessage]  chrome.i18n.getMessage
+ * @param {string} [opts.uiLanguage]  chrome.i18n.getUILanguage
+ */
+export function loadScripts(files, opts = {}) {
+  const html =
+    opts.html ?? `<!DOCTYPE html><html><head></head><body>${opts.body || ''}</body></html>`;
+  // Observers that fire while close() tears the document down would report
+  // "document is undefined"; only errors raised before close() are printed.
+  let closed = false;
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.sendTo(console, { omitJSDOMErrors: true });
+  virtualConsole.on('jsdomError', e => {
+    if (!closed) console.error(e);
+  });
+  const dom = new JSDOM(html, {
+    url: opts.url || 'https://x.com/home',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    virtualConsole,
+  });
+  const { window } = dom;
+  const sent = [];
+  const listeners = [];
+  const local = makeStorageArea(opts.local || {});
+  const sync = makeStorageArea(opts.sync || {});
+  window.chrome = {
+    runtime: {
+      id: 'self',
+      lastError: undefined,
+      sendMessage: async msg => {
+        sent.push(msg);
+        return opts.onMessage ? opts.onMessage(msg) : undefined;
+      },
+      onMessage: { addListener: fn => listeners.push(fn) },
+      openOptionsPage() {},
+    },
+    storage: { local, sync, onChanged: { addListener() {} } },
+    tabs: { query: async () => [], sendMessage: async () => undefined },
+    permissions: { request: async () => true },
+    i18n: {
+      getMessage: opts.getMessage || (() => ''),
+      getUILanguage: () => opts.uiLanguage || 'en',
+    },
+  };
+  for (const file of files) window.eval(read(file));
+  // Delivers a message to the scripts' runtime.onMessage listeners, like chrome.tabs.sendMessage.
+  const dispatch = msg =>
+    new Promise(resolve => {
+      for (const fn of listeners) if (fn(msg, { id: 'self' }, resolve) === true) return;
+      resolve(undefined);
+    });
+  const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+  return {
+    window,
+    document: window.document,
+    local: local.data,
+    sync: sync.data,
+    sent,
+    dispatch,
+    tick,
+    run: code => window.eval(code),
+    close: () => {
+      closed = true;
+      window.close();
+    },
+  };
+}

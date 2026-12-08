@@ -14,6 +14,14 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 
 ### Removed
 - MCP server: `GET /dm/inbox` (read private DMs, unused by the extension)
+### Changed
+- `ad-blocker.js` and `profile-scraper.js` no longer carry their own X selectors: promoted-post detection and the profile header lookups (name, followers / following links, avatar, bio) moved into `selectors.js` with the usual fallback levels and selector-health counters, so a broken ad or profile lookup now shows up in diagnostics. Both files build their UI with DOM nodes instead of `innerHTML` and follow the repo's Prettier / ESLint config
+- `selectors.js` is listed before `ad-blocker.js` / `profile-scraper.js` in the manifest and loads only once per page
+
+### Tooling
+- Unit tests for `selectors.js`, the ad blocker, the profile scraper and the options page (39 new, 68 total); `loadScripts()` helper in `tests/helpers/dom.mjs`
+- `npm run check` passes: files not yet formatted are listed in `.prettierignore` until they get their own formatting PR
+- CONTRIBUTING: code comments are in English from now on
 
 ## [1.11.0] - 2026-12-04
 

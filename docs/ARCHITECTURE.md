@@ -79,8 +79,8 @@ Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` 
 ### Dev tooling
 
 - `dev-logger.js` — floating log overlay; opt-in via `chrome.storage.local.ttaDebugLogs` or unpacked dev build (no `update_url`).
-- `profile-scraper.js` — listens for `history.pushState` to detect profile navigation, scrapes basic data, stores in `chrome.storage.local.profileData`.
-- `ad-blocker.js` — separate content script entry; reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts. "Chill mode" swaps them for cat pictures from `i.pinimg.com`. Debug logging is off (`DEBUG = false`).
+- `profile-scraper.js` — listens for `history.pushState` to detect profile navigation, scrapes basic data, stores in `chrome.storage.local.profileData`. Header lookups go through `TTASelectors.findProfileHeader` / `findFollowersLink` / `findFollowingLink` / `findProfileAvatar` / `findProfileBio`.
+- `ad-blocker.js` — separate content script entry (after `selectors.js`); reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts found by `TTASelectors.isPromotedPost` / `findPromotedContainers`. "Chill mode" swaps them for cat pictures from `i.pinimg.com`. Debug logging is off (`DEBUG = false`).
 
 ### MCP gateway (optional, separate repo folder)
 
