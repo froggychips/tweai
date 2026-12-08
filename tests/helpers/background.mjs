@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = fs.readFileSync(fileURLToPath(new URL('../../background.js', import.meta.url)), 'utf8');
 
-// quota: { perItem, total } — как у chrome.storage.sync (8192 / 102400 байт):
-// при превышении set ничего не пишет и выставляет runtime.lastError.
+// quota: { perItem, total } — as in chrome.storage.sync (8192 / 102400 bytes):
+// when exceeded, set writes nothing and sets runtime.lastError.
 function makeArea(data, quota, runtime) {
   const size = obj =>
     Object.entries(obj).reduce(
@@ -53,8 +53,9 @@ function makeArea(data, quota, runtime) {
  * @param {object} opts
  * @param {object} [opts.sync]  initial chrome.storage.sync
  * @param {object} [opts.local] initial chrome.storage.local
- * @param {(req: {url: string, headers: object, body: any}) => {status?: number, json?: any, text?: string, sse?: string[], hang?: boolean}} [opts.respond]
- *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted
+ * @param {(req: {url: string, headers: object, body: any}) => {status?: number, json?: any, text?: string, sse?: string[], hang?: boolean, pending?: boolean}} [opts.respond]
+ *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted;
+ *   pending: no response at all until the request is aborted (then fetch rejects)
  * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
  * @param {object[]} [opts.tabs]
  */
@@ -121,6 +122,14 @@ export function loadBackground(opts = {}) {
     const req = { url: String(url), headers: init.headers || {}, body };
     requests.push(req);
     const r = respond(req) || {};
+    if (r.pending) {
+      return new Promise((_, reject) =>
+        init.signal?.addEventListener('abort', () => {
+          req.aborted = true;
+          reject(new Error('AbortError'));
+        }),
+      );
+    }
     const status = r.status || 200;
     let stream;
     if (r.sse) {
@@ -146,8 +155,8 @@ export function loadBackground(opts = {}) {
     };
   };
 
-  // Без задержек между ретраями aiFetch.
-  // Таймауты (30 с) не трогаем — иначе таймер простоя стрима срабатывал бы через 1 мс.
+  // No delays between aiFetch retries.
+  // Timeouts (30 s) are left alone — otherwise the stream idle timer would fire after 1 ms.
   const fastSetTimeout = (fn, ms, ...a) => setTimeout(fn, ms > 10000 ? ms : Math.min(ms, 1), ...a);
   const context = {
     chrome,

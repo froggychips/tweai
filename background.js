@@ -14,9 +14,9 @@ async function getMcpConfig() {
   return { url: (p.mcpUrl || '').replace(/\/$/, ''), token: p.mcpToken || '' };
 }
 
-// In-memory кэш для MCP-ответов. Service worker может перезапуститься и кэш
-// сбросится — это нормально: MCP отвечает быстро, повторный запрос не страшен.
-// TTL короткий чтобы свежие твиты не залипали.
+// In-memory cache for MCP responses. The service worker may restart and the cache
+// gets dropped — that's fine: MCP responds quickly, a repeat request is harmless.
+// The TTL is short so fresh tweets don't get stuck.
 const MCP_TTL_MS = 5 * 60 * 1000;
 const mcpCache = new Map(); // path → { value, expiresAt }
 
@@ -29,7 +29,7 @@ function mcpCacheGet(path) {
 
 function mcpCachePut(path, value) {
   mcpCache.set(path, { value, expiresAt: Date.now() + MCP_TTL_MS });
-  // Простой LRU-cap чтобы кэш не разрастался при долгой работе SW.
+  // Simple LRU cap so the cache doesn't grow unbounded while the SW runs for a long time.
   if (mcpCache.size > 200) {
     const first = mcpCache.keys().next().value;
     mcpCache.delete(first);
@@ -55,7 +55,7 @@ async function mcpFetch(path) {
     mcpCachePut(path, value);
     return value;
   } catch {
-    // Сетевые ошибки не кэшируем — следующий вызов попробует снова.
+    // Don't cache network errors — the next call will try again.
     return null;
   }
 }
@@ -72,10 +72,10 @@ async function mcpGetRecentTweets(handle, count = 5) {
 
 // === SW keep-alive ==========================================================
 //
-// MV3 service worker idle-таймится через ~30с бездействия. Когда юзер запускает
-// долгий AI-запрос (>30с), SW может быть выселен в середине fetch, и pending
-// sendResponse теряется. Регистрируем периодический alarm чтобы SW
-// просыпался каждые 25с, пока есть активность.
+// An MV3 service worker idles out after ~30s of inactivity. When the user starts
+// a long AI request (>30s), the SW may be evicted mid-fetch and the pending
+// sendResponse is lost. We register a periodic alarm so the SW
+// wakes up every 25s while there's activity.
 
 const INFLIGHT_KEY = 'tta_inflight_requests';
 let inflightCount = 0;
@@ -99,13 +99,13 @@ function stopKeepAlive() {
 
 try {
   chrome.alarms?.onAlarm?.addListener(() => {
-    /* no-op: пробуждение SW */
+    /* no-op: wakes the SW */
   });
 } catch {}
 
-// Оборачиваем долгоиграющие AI-вызовы: помечаем in-flight в storage.session
-// (если SW умрёт и поднимется заново — sweepInflight найдёт незавершённые
-// запросы и пометит их как failed, чтобы UI получил понятную ошибку).
+// Wrap long-running AI calls: mark them in-flight in storage.session
+// (if the SW dies and comes back up, sweepInflight finds unfinished
+// requests and marks them as failed so the UI gets a clear error).
 async function withInflightTracking(label, fn) {
   const id = Math.random().toString(36).slice(2, 10);
   const record = { id, label, startedAt: Date.now() };
@@ -131,9 +131,9 @@ async function withInflightTracking(label, fn) {
   }
 }
 
-// При старте SW: смотрим, не остались ли висеть запросы с прошлой жизни.
-// Сейчас просто чистим — auto-retry опасен (юзер может уже видеть ошибку
-// и нажал retry сам). В будущем можно слать TTA_INFLIGHT_LOST event в UI.
+// On SW startup: check whether requests from a previous lifetime are left hanging.
+// For now we just clear them — auto-retry is risky (the user may already see the error
+// and have pressed retry themselves). Later we could send a TTA_INFLIGHT_LOST event to the UI.
 (async () => {
   try {
     const session = chrome.storage?.session;
@@ -198,9 +198,9 @@ const PERSONAS = {
 
 // === Settings defaults ======================================================
 
-// Модели по умолчанию (сверено с документацией провайдеров 2026-12-04):
-// gemini-2.0-flash отключён 01.06.2026, gpt-5/gpt-5-mini отключаются 11.12.2026,
-// снапшоты gpt-4o/gpt-4o-mini — 14.01.2027.
+// Default models (checked against provider docs on 2026-12-04):
+// gemini-2.0-flash was retired 01.06.2026, gpt-5/gpt-5-mini retire 11.12.2026,
+// gpt-4o/gpt-4o-mini snapshots — 14.01.2027.
 const DEFAULT_MODELS = {
   openaiTranslate: 'gpt-6-luna',
   openaiExplain: 'gpt-6.2-sol',
@@ -211,8 +211,8 @@ const DEFAULT_MODELS = {
   anthropic: 'claude-haiku-5-5',
 };
 
-// Сохранённые у пользователя модели, которые отключены или вот-вот отключатся,
-// → замена по рекомендации провайдера. Применяется при обновлении расширения.
+// User-saved models that are retired or about to be retired
+// → the provider's recommended replacement. Applied on extension update.
 const RETIRED_MODELS = {
   'gpt-5': 'gpt-6.2-sol',
   'gpt-5-mini': 'gpt-6.1-terra',
@@ -237,8 +237,8 @@ const MODEL_PREF_KEYS = [
 ];
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  // Перенос API-ключей из sync в local (ADR 0001). Для install тоже: на новом
-  // устройстве в sync уже могут лежать ключи с других профилей.
+  // Move API keys from sync to local (ADR 0001). On install too: on a new
+  // device, sync may already hold keys from other profiles.
   try {
     await migrateSecretsStorage();
   } catch (e) {
@@ -306,14 +306,14 @@ const baseDefaults = {
 
   // Personas
   persona: 'default',
-  replyStyle: 'formal', // последний выбранный тон в AI Reply (formal | casual | flirt)
+  replyStyle: 'formal', // last selected tone in AI Reply (formal | casual | flirt)
   customPersonas: [],
   accountPreferences: {},
 
   // Token budget
   dailyTokenBudget: 0,
 
-  // Сколько вариантов ответа генерировать за раз (1–3); каждый — отдельный вызов ИИ.
+  // How many reply variants to generate at once (1–3); each is a separate AI call.
   replyVariants: 1,
 
   // MCP gateway
@@ -321,9 +321,9 @@ const baseDefaults = {
   mcpToken: '',
 };
 
-// Где лежат настройки: chrome.storage.sync (по умолчанию, синхронизируются через
-// аккаунт Google) или chrome.storage.local (только это устройство). Сам флаг
-// хранится в local — это свойство устройства, а не профиля.
+// Where settings live: chrome.storage.sync (default, synced via the
+// Google account) or chrome.storage.local (this device only). The flag itself
+// is stored in local — it's a property of the device, not the profile.
 const SETTINGS_AREA_KEY = 'settingsArea';
 const settingsArea = () =>
   new Promise(resolve =>
@@ -332,16 +332,16 @@ const settingsArea = () =>
     ),
   );
 
-// API-ключи и токены (SECRET_PREF_KEYS) всегда лежат в chrome.storage.local.
-// В sync они дополнительно зеркалируются, только если пользователь включил
-// syncSecrets (opt-in, флаг устройства в local) и настройки вообще в sync.
-// Подробности и миграция — docs/adr/0001-secrets-storage.md.
+// API keys and tokens (SECRET_PREF_KEYS) always live in chrome.storage.local.
+// They are additionally mirrored to sync only if the user enabled
+// syncSecrets (opt-in, a device flag in local) and settings are in sync at all.
+// Details and migration — docs/adr/0001-secrets-storage.md.
 const SYNC_SECRETS_KEY = 'syncSecrets';
 const SECRETS_NOTICE_KEY = 'secretsStorageNotice';
-// Могут не влезть в sync (8 КБ на запись) — тогда уезжают в local этого устройства.
+// May not fit in sync (8 KB per item) — then they go to this device's local storage.
 const LARGE_PREF_KEYS = ['customPersonas', 'accountPreferences'];
 const SYNC_ITEM_LIMIT = chrome.storage.sync?.QUOTA_BYTES_PER_ITEM || 8192;
-// Все ключи настроек (для переноса между хранилищами).
+// All settings keys (for moving between storage areas).
 const prefKeys = () => [
   ...new Set([...Object.keys(baseDefaults), ...SECRET_PREF_KEYS, 'onboardingDone']),
 ];
@@ -358,9 +358,9 @@ const areaCall = (area, method, arg) =>
   );
 const syncItemBytes = (k, v) => new TextEncoder().encode(k + JSON.stringify(v)).length;
 
-// Однократно (флаг syncSecrets ещё не задан): ключи, уже лежащие в sync, копируем
-// в local и включаем opt-in — поведение для существующих пользователей не меняется,
-// ключи на других устройствах не удаляются. Иначе opt-in выключен.
+// One-time (syncSecrets flag not set yet): keys already in sync are copied
+// to local and opt-in is enabled — behavior doesn't change for existing users,
+// keys on other devices aren't deleted. Otherwise opt-in is off.
 let secretsMigration = null;
 function migrateSecretsStorage() {
   secretsMigration ||= (async () => {
@@ -398,7 +398,7 @@ async function storageLayout() {
   return { sync, syncSecrets, secretsInSync: sync && syncSecrets };
 }
 
-// Только сохранённые значения (без дефолтов), каждый ключ — из своего хранилища.
+// Only saved values (no defaults), each key from its own storage area.
 async function readStoredPrefs(keys, layout) {
   const [l, s] = await Promise.all([
     areaGet(chrome.storage.local, keys),
@@ -409,7 +409,7 @@ async function readStoredPrefs(keys, layout) {
     let from;
     if (isSecretKey(k)) from = layout.secretsInSync && k in s ? s : l;
     else if (!layout.sync) from = l;
-    else from = LARGE_PREF_KEYS.includes(k) && k in l ? l : s; // переполнение sync → local
+    else from = LARGE_PREF_KEYS.includes(k) && k in l ? l : s; // sync overflow → local
     if (k in from) out[k] = from[k];
   }
   return out;
@@ -420,7 +420,7 @@ const getPrefs = async (defaults = baseDefaults) => ({
   ...(await readStoredPrefs(Object.keys(defaults), await storageLayout())),
 });
 
-// Раскладывает patch по хранилищам. Ошибки Chrome (квота sync) пробрасываются.
+// Splits the patch across storage areas. Chrome errors (sync quota) are propagated.
 async function writePrefs(patch, layout) {
   const toLocal = {},
     toSync = {},
@@ -439,7 +439,7 @@ async function writePrefs(patch, layout) {
       if (LARGE_PREF_KEYS.includes(k)) dropLocal.push(k);
     }
   }
-  // Сначала sync: если квота не пустила, local не трогаем.
+  // Sync first: if the quota rejected it, leave local untouched.
   if (Object.keys(toSync).length) await areaCall(chrome.storage.sync, 'set', toSync);
   if (Object.keys(toLocal).length) await areaCall(chrome.storage.local, 'set', toLocal);
   if (dropLocal.length) await areaCall(chrome.storage.local, 'remove', dropLocal);
@@ -450,8 +450,8 @@ async function setPrefs(patch) {
   await writePrefs(patch, await storageLayout());
 }
 
-// Переключение «настройки в sync» / «ключи в sync»: переписываем всё в новую
-// раскладку и убираем копии оттуда, где им больше не место.
+// Toggling "settings in sync" / "keys in sync": rewrite everything into the new
+// layout and remove copies from where they no longer belong.
 async function setStorageMode({ syncSettings, syncSecrets }) {
   const before = await storageLayout();
   const keys = prefKeys();
@@ -500,8 +500,8 @@ const SECRET_PREF_KEYS = [
 
 // === Token usage tracking ===================================================
 
-// Локальная дата пользователя (sv-SE даёт YYYY-MM-DD), а не UTC: бюджет
-// сбрасывается в полночь по часам пользователя.
+// The user's local date (sv-SE yields YYYY-MM-DD), not UTC: the budget
+// resets at midnight on the user's clock.
 const todayKey = () => 'usage:' + new Date().toLocaleDateString('sv-SE');
 
 async function getUsage() {
@@ -511,8 +511,8 @@ async function getUsage() {
   );
 }
 
-// Запись — read-modify-write, поэтому параллельные вызовы (несколько вариантов ответа)
-// выстраиваются в очередь, иначе часть usage терялась бы.
+// The write is read-modify-write, so concurrent calls (multiple reply variants)
+// are queued; otherwise some usage would be lost.
 let usageQueue = Promise.resolve();
 function addUsage(usage) {
   if (!usage) return Promise.resolve();
@@ -546,14 +546,14 @@ async function checkBudget() {
 
 // === AI providers ===========================================================
 
-// o-серия и gpt-5+ — reasoning-модели, temperature они не принимают.
+// The o-series and gpt-5+ are reasoning models; they don't accept temperature.
 const isReasoningModel = m => /^o[0-9]/i.test(m) || /^gpt-([5-9]|\d{2})/i.test(m);
 
-// Унифицированный fetch для AI-провайдеров: timeout через AbortController +
-// retry с экспоненциальным backoff на 429 / 5xx. Все три провайдера ходят
-// через эту обёртку — раньше каждый имел свой голый fetch без retry/timeout.
-// raw: true — вернуть сам Response (для стриминга тела); signal — внешняя отмена
-// (порт закрыт): прерывает и fetch, и последующее чтение тела, без ретраев.
+// Unified fetch for AI providers: timeout via AbortController +
+// retry with exponential backoff on 429 / 5xx. All three providers go
+// through this wrapper — previously each had its own bare fetch with no retry/timeout.
+// raw: true — return the Response itself (for streaming the body); signal — external cancel
+// (port closed): aborts both the fetch and the subsequent body read, with no retries.
 async function aiFetch(
   url,
   headers,
@@ -574,16 +574,16 @@ async function aiFetch(
         signal: ctrl.signal,
       });
       if (r.ok) return raw ? r : r.json();
-      // 429 (rate limit) и 5xx — ретраим; всё остальное — сразу throw.
+      // 429 (rate limit) and 5xx — retry; everything else — throw right away.
       const retriable = r.status === 429 || (r.status >= 500 && r.status < 600);
       const txt = await r.text().catch(() => '');
       lastErr = new Error(`${label} HTTP ${r.status} ${txt}`);
-      // Помечаем, чтобы catch ниже не ретраил 4xx (раньше throw ловился своим же
-      // catch, и неверный ключ / 400 повторялись 3 раза с задержками).
+      // Mark it so the catch below doesn't retry 4xx (previously the throw was caught by
+      // its own catch, and a wrong key / 400 was retried 3 times with delays).
       if (!retriable) lastErr.noRetry = true;
       if (!retriable || attempt === retries) throw lastErr;
     } catch (e) {
-      // AbortError (timeout) и сетевые ошибки ретраим.
+      // AbortError (timeout) and network errors are retried.
       lastErr = e;
       if (e?.noRetry || signal?.aborted || attempt === retries) throw lastErr;
     } finally {
@@ -597,16 +597,16 @@ async function aiFetch(
   throw lastErr;
 }
 
-// OpenAI и Grok используют один и тот же wire-format (chat-completions),
-// gemini — свой. Конфиг провайдеров изолирует различия.
-// Провайдеры с OpenAI-совместимым chat-completions отличаются только URL и ключом.
+// OpenAI and Grok use the same wire format (chat-completions),
+// gemini has its own. The provider config isolates the differences.
+// Providers with OpenAI-compatible chat-completions differ only in URL and key.
 //
-// Пятый аргумент buildRequest — опции { stream, prefs }:
-//   stream: true — запрос с SSE-ответом; prefs — настройки (custom: адрес задаёт пользователь).
-// Стриминг (необязательный хук провайдера):
-//   parseStreamEvent(data) → { delta?, usage?, done? } | null — разбор одного поля `data:`.
-// Провайдер без parseStreamEvent стримится одним куском через обычный callAI.
-// url может быть функцией от prefs.
+// The fifth buildRequest argument is options { stream, prefs }:
+//   stream: true — request with an SSE response; prefs — settings (custom: the user sets the URL).
+// Streaming (optional provider hook):
+//   parseStreamEvent(data) → { delta?, usage?, done? } | null — parses a single `data:` field.
+// A provider without parseStreamEvent "streams" as a single chunk via the regular callAI.
+// url may be a function of prefs.
 const openAICompatible = (url, keyField, label) => ({
   keyField,
   label,
@@ -620,7 +620,7 @@ const openAICompatible = (url, keyField, label) => ({
       model,
       messages,
       ...(isReasoningModel(model) || typeof temperature !== 'number' ? {} : { temperature }),
-      // include_usage: последнее событие несёт usage — без него стриминг не учитывался бы в бюджете.
+      // include_usage: the last event carries usage — without it streaming wouldn't count toward the budget.
       ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     },
   }),
@@ -637,8 +637,8 @@ const openAICompatible = (url, keyField, label) => ({
   },
 });
 
-// Базовый URL custom-провайдера → '<base>/chat/completions'. Принимаем и полный
-// адрес эндпоинта, если пользователь вставил его целиком.
+// Custom provider base URL → '<base>/chat/completions'. We also accept the full
+// endpoint URL if the user pasted it whole.
 function customBase(raw) {
   const base = String(raw || '')
     .trim()
@@ -651,8 +651,8 @@ function customBase(raw) {
   return base;
 }
 
-// Короткие ответы (твит / 2–3 пункта), но у текущих моделей Claude thinking
-// включён по умолчанию и тоже тратит max_tokens — оставляем запас.
+// Short answers (a tweet / 2–3 bullet points), but current Claude models have thinking
+// on by default and it also spends max_tokens — leave headroom.
 const ANTHROPIC_MAX_TOKENS = 4096;
 const anthropicHeaders = apiKey => ({
   'x-api-key': apiKey,
@@ -665,7 +665,7 @@ const PROVIDERS = {
   openai: openAICompatible(OPENAI_URL, 'apiKey', 'OpenAI'),
   grok: openAICompatible(GROK_URL, 'grokApiKey', 'Grok'),
   deepseek: openAICompatible(DEEPSEEK_URL, 'deepseekApiKey', 'DeepSeek'),
-  // Ключ необязателен (Ollama / LM Studio без авторизации); настроен = есть URL и модель.
+  // The key is optional (Ollama / LM Studio without auth); configured = has a URL and a model.
   custom: {
     ...openAICompatible(
       p => customBase(p.customBaseUrl) + '/chat/completions',
@@ -677,7 +677,7 @@ const PROVIDERS = {
   anthropic: {
     keyField: 'anthropicApiKey',
     label: 'Claude',
-    // temperature не передаём: текущие модели Claude отвечают на неё 400.
+    // Don't send temperature: current Claude models respond to it with 400.
     buildRequest: (apiKey, model, messages, _temperature, { stream = false } = {}) => {
       const system = messages
         .filter(m => m.role === 'system')
@@ -694,7 +694,7 @@ const PROVIDERS = {
       if (system) body.system = system;
       return { url: ANTHROPIC_URL, headers: anthropicHeaders(apiKey), body };
     },
-    // content — массив блоков; thinking-блоки пропускаем, берём только text.
+    // content is an array of blocks; skip thinking blocks, take only text.
     parseResponse: j => ({
       text: (j.content || [])
         .filter(b => b.type === 'text')
@@ -743,7 +743,7 @@ const PROVIDERS = {
         url: stream
           ? `${GEMINI_BASE}/${model}:streamGenerateContent?alt=sse`
           : `${GEMINI_BASE}/${model}:generateContent`,
-        // x-goog-api-key вместо ?key=… — ключ не попадает в URL/логи.
+        // x-goog-api-key instead of ?key=… — the key doesn't end up in URLs/logs.
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body,
       };
@@ -752,8 +752,8 @@ const PROVIDERS = {
       text: (j.candidates?.[0]?.content?.parts?.[0]?.text || '').trim(),
       usage: j.usageMetadata,
     }),
-    // usageMetadata в каждом чанке накопительный — берётся последний. Части с thought: true
-    // (рассуждения thinking-моделей) в ответ не попадают.
+    // usageMetadata in each chunk is cumulative — the last one is used. Parts with thought: true
+    // (thinking-model reasoning) are left out of the answer.
     parseStreamEvent: data => {
       const j = JSON.parse(data);
       if (j.error)
@@ -770,7 +770,7 @@ const PROVIDERS = {
   },
 };
 
-// Модель для задачи: у OpenAI своя модель на каждую задачу, у остальных одна.
+// Model for a task: OpenAI has a separate model per task, the others have one.
 function modelFor(provider, feature, prefs) {
   switch (provider) {
     case 'gemini':
@@ -795,7 +795,8 @@ function modelFor(provider, feature, prefs) {
 const providerConfigured = (cfg, prefs) =>
   cfg.isConfigured ? cfg.isConfigured(prefs) : !!prefs[cfg.keyField];
 
-async function callAI(provider, model, messages, temperature) {
+// signal: optional AbortSignal (Stop in the reply UI) — cancels the provider request.
+async function callAI(provider, model, messages, temperature, { signal } = {}) {
   const cfg = PROVIDERS[provider] || PROVIDERS.openai;
   return withInflightTracking(`${provider}:${model}`, async () => {
     await checkBudget();
@@ -811,13 +812,13 @@ async function callAI(provider, model, messages, temperature) {
     let j;
     try {
       const req = cfg.buildRequest(apiKey, model, messages, temperature, { prefs });
-      j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
+      j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label, signal });
     } catch (e) {
       const msg = String(e);
-      // Новые reasoning-модели могут отвергать temperature — повторяем без неё.
+      // Newer reasoning models may reject temperature — retry without it.
       if (typeof temperature === 'number' && /HTTP 400/.test(msg) && /temperature/i.test(msg)) {
         const req = cfg.buildRequest(apiKey, model, messages, undefined, { prefs });
-        j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
+        j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label, signal });
       } else if (/HTTP (400|404)/.test(msg) && /model/i.test(msg)) {
         throw new Error(
           `${cfg.label}: model "${model}" is unavailable — pick another one in TweAI options. (${msg.slice(0, 200)})`,
@@ -834,10 +835,10 @@ async function callAI(provider, model, messages, temperature) {
 
 // === Model lists ============================================================
 //
-// Списки моделей с API провайдеров для кнопки «↻» в настройках. DEFAULT_MODELS
-// и статичные <option> остаются fallback'ом, если список не загрузился.
+// Model lists from provider APIs for the «↻» button in settings. DEFAULT_MODELS
+// and the static <option>s remain the fallback if the list fails to load.
 
-// OpenAI отдаёт в /v1/models и не-чатовые модели — их в селект не показываем.
+// OpenAI's /v1/models also returns non-chat models — we don't show them in the select.
 const NON_CHAT_MODEL_RE =
   /embedding|whisper|tts|dall-e|moderation|transcribe|audio|realtime|image|search|davinci|babbage/i;
 const openAIModelIds = j => (j.data || []).map(m => m.id).filter(Boolean);
@@ -879,7 +880,7 @@ const MODEL_LIST_SOURCES = {
     parse: openAIModelIds,
   },
   gemini: {
-    // Ключ в заголовке, а не в ?key= — как и в generateContent.
+    // Key in the header, not in ?key= — same as in generateContent.
     request: p => ({
       url: GEMINI_BASE + '?pageSize=1000',
       headers: { 'x-goog-api-key': p.geminiApiKey },
@@ -930,9 +931,9 @@ async function listModels(provider) {
 
 // === Streaming ==============================================================
 
-// Построчный SSE-парсер: чанки приходят с произвольными границами (посреди строки,
-// между \r и \n). onData получает значение поля `data:` (многострочные data
-// склеиваются через \n) на каждой пустой строке-разделителе событий.
+// Line-based SSE parser: chunks arrive with arbitrary boundaries (mid-line,
+// between \r and \n). onData receives the `data:` field value (multi-line data
+// is joined with \n) on each blank event-separator line.
 function createSseParser(onData) {
   let buf = '';
   let data = [];
@@ -945,7 +946,7 @@ function createSseParser(onData) {
       }
       return;
     }
-    if (l[0] === ':') return; // комментарий / keep-alive
+    if (l[0] === ':') return; // comment / keep-alive
     const i = l.indexOf(':');
     const field = i === -1 ? l : l.slice(0, i);
     let value = i === -1 ? '' : l.slice(i + 1);
@@ -956,14 +957,14 @@ function createSseParser(onData) {
     push(chunk) {
       buf += chunk;
       let m;
-      // Одиночный \r в конце буфера может оказаться первой половиной \r\n — ждём следующий чанк.
+      // A lone \r at the end of the buffer may be the first half of \r\n — wait for the next chunk.
       while ((m = /\r\n|\n|\r(?!$)/.exec(buf))) {
         const l = buf.slice(0, m.index);
         buf = buf.slice(m.index + m[0].length);
         line(l);
       }
     },
-    // Конец потока: дочитываем хвост без перевода строки и отдаём незакрытое событие.
+    // End of stream: read the tail without a trailing newline and emit the unterminated event.
     flush() {
       if (buf) {
         line(buf.replace(/\r$/, ''));
@@ -982,28 +983,28 @@ async function readSse(body, onData) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      // stream: true — многобайтный UTF-8 символ может быть разрезан между чанками.
+      // stream: true — a multi-byte UTF-8 character may be split across chunks.
       parser.push(dec.decode(value, { stream: true }));
     }
     parser.push(dec.decode());
     parser.flush();
   } catch (e) {
-    // Ошибка разбора события — закрываем соединение, а не дочитываем его впустую.
+    // Event parse error — close the connection instead of reading it to the end for nothing.
     reader.cancel().catch(() => {});
     throw e;
   }
 }
 
-// Стриминговый вариант callAI: onDelta получает куски текста по мере генерации,
-// возвращается итоговый текст. signal — отмена (пользователь нажал «Стоп» / закрыл вкладку).
-// Нет хука у провайдера или 400/404 на стриминговый запрос → обычный callAI
-// (там temperature-retry и понятная ошибка про модель) и один кусок.
+// Streaming variant of callAI: onDelta receives text chunks as they're generated,
+// and the final text is returned. signal — cancellation (user pressed "Stop" / closed the tab).
+// No provider hook, or 400/404 on the streaming request → regular callAI
+// (which has the temperature retry and a clear model error) and a single chunk.
 const STREAM_IDLE_TIMEOUT_MS = 30000;
 
 async function callAIStream(provider, model, messages, temperature, { onDelta, signal } = {}) {
   const cfg = PROVIDERS[provider] || PROVIDERS.openai;
   const oneShot = async () => {
-    const text = await callAI(provider, model, messages, temperature);
+    const text = await callAI(provider, model, messages, temperature, { signal });
     if (signal?.aborted) throw new Error(`${cfg.label}: aborted`);
     if (text) onDelta?.(text);
     return text;
@@ -1022,8 +1023,8 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
       );
     }
 
-    // Свой контроллер: отмена снаружи + таймаут простоя между чанками
-    // (таймаут aiFetch покрывает только ожидание заголовков ответа).
+    // Own controller: external cancellation + idle timeout between chunks
+    // (the aiFetch timeout only covers waiting for the response headers).
     const ctrl = new AbortController();
     let idleTimer = null;
     let timedOut = false;
@@ -1070,7 +1071,7 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
           if (ev.done) finished = true;
         });
       } finally {
-        // Оплаченные токены учитываем и при обрыве — если провайдер успел прислать usage.
+        // Count paid tokens even on an aborted stream — if the provider managed to send usage.
         if (usage) await addUsage(usage);
       }
       return text.trim();
@@ -1099,8 +1100,8 @@ const resolveTarget = prefs => {
   return t === 'auto' ? (getUiLanguage() || 'en').slice(0, 2) : t;
 };
 
-// Бесплатное локальное определение языка (CLD в Chrome). Возвращает ISO 639-1
-// или null, если Chrome не уверен — тогда вызывающий может спросить ИИ.
+// Free local language detection (CLD in Chrome). Returns ISO 639-1
+// or null if Chrome isn't confident — then the caller can ask the AI.
 function detectLanguageLocal(text) {
   return new Promise(resolve => {
     try {
@@ -1254,8 +1255,8 @@ async function generateReply(args) {
   return callAI(provider, model, messages, temperature);
 }
 
-// Аргументы generateReply из payload сообщения TTA_GENERATE_REPLY (общие для
-// sendMessage и порта).
+// generateReply arguments from the TTA_GENERATE_REPLY message payload (shared by
+// sendMessage and the port).
 function replyArgs(payload, prefs) {
   const { tweetPayload, text, style, persona, censorshipOff, deepContext, context } = payload || {};
   return {
@@ -1273,13 +1274,13 @@ function replyArgs(payload, prefs) {
 const MAX_REPLY_VARIANTS = 3;
 const clampVariants = n => Math.min(MAX_REPLY_VARIANTS, Math.max(1, parseInt(n, 10) || 1));
 
-// Стриминг ответа по порту. Протокол (background → content):
+// Streams the reply over a port. Protocol (background → content):
 //   { type: 'start', variants: N }
-//   { type: 'delta', index, text }   — очередной кусок варианта index
-//   { type: 'done',  index, text }   — итоговый текст варианта
-//   { type: 'error', index?, error } — ошибка варианта (без index — запроса целиком)
-//   { type: 'end' }                  — все варианты завершены
-// N вариантов = N параллельных вызовов, каждый проходит checkBudget и addUsage.
+//   { type: 'delta', index, text }   — next chunk of variant index
+//   { type: 'done',  index, text }   — final text of the variant
+//   { type: 'error', index?, error } — variant error (without index — the whole request)
+//   { type: 'end' }                  — all variants finished
+// N variants = N parallel calls, each goes through checkBudget and addUsage.
 async function streamReply(msg, post, signal) {
   try {
     const prefs = await getPrefs();
@@ -1332,16 +1333,16 @@ async function listAllPersonas() {
 // === Message handlers =======================================================
 
 const handlers = {
-  // Content script'у на x.com ключи не нужны — отдаём настройки без секретов.
-  // Страницы самого расширения (options) получают всё.
+  // The content script on x.com doesn't need the keys — return settings without secrets.
+  // The extension's own pages (options) get everything.
   TTA_GET_PREFS: async (msg, sender) => {
     const prefs = await getPrefs();
     if (!isExtensionPage(sender)) for (const k of SECRET_PREF_KEYS) delete prefs[k];
     return { ok: true, prefs, uiLang: getUiLanguage() };
   },
 
-  // Чтение/запись настроек со страницы options: раскладку по sync/local знает
-  // только background (SECRET_PREF_KEYS). Content script'ам — запрещено.
+  // Reading/writing settings from the options page: only background knows the
+  // sync/local layout (SECRET_PREF_KEYS). Forbidden for content scripts.
   TTA_PREFS_GET: async (msg, sender) => {
     if (!isExtensionPage(sender)) return { ok: false, error: 'forbidden' };
     const defaults = msg.defaults && typeof msg.defaults === 'object' ? msg.defaults : baseDefaults;
@@ -1372,8 +1373,8 @@ const handlers = {
     const prefs = await getPrefs();
     const target = msg.payload?.target || resolveTarget(prefs);
     const finalTarget = target === 'auto' ? resolveTarget(prefs) : target;
-    // Твит уже на целевом языке — не тратим вызов ИИ. Определение локальное,
-    // поэтому раньше здесь был лишний второй вызов ИИ на каждый перевод.
+    // Tweet is already in the target language — don't spend an AI call. Detection is local;
+    // previously there was a redundant second AI call here for every translation.
     const detected = (await detectLanguageLocal(msg.payload.text)) || 'und';
     if (detected === finalTarget) {
       return { ok: true, text: msg.payload.text, target: finalTarget, detected, skipped: true };
@@ -1388,7 +1389,7 @@ const handlers = {
     return { ok: true, text };
   },
 
-  // Нестриминговый путь (одним ответом). UI на x.com ходит через порт tta-stream (onConnect ниже).
+  // Non-streaming path (single response). The UI on x.com uses the tta-stream port (onConnect below).
   TTA_GENERATE_REPLY: async msg => {
     const prefs = await getPrefs();
     const reply = await generateReply(replyArgs(msg.payload, prefs));
@@ -1397,8 +1398,8 @@ const handlers = {
 
   TTA_LIST_PERSONAS: async () => ({ ok: true, personas: await listAllPersonas() }),
 
-  // Content script запоминает выбранный тон ответа. Пишем через background,
-  // чтобы уважать выбранное хранилище настроек (sync / local).
+  // The content script remembers the selected reply tone. Write via background
+  // to respect the chosen settings storage (sync / local).
   TTA_SET_REPLY_STYLE: async msg => {
     if (!['formal', 'casual', 'flirt'].includes(msg?.style))
       return { ok: false, error: 'bad_style' };
@@ -1445,7 +1446,7 @@ const handlers = {
     }
   },
 
-  // Список моделей провайдера (кнопка «↻» в настройках); кэш — chrome.storage.local.
+  // Provider model list (the «↻» button in settings); cached in chrome.storage.local.
   TTA_LIST_MODELS: async (msg, sender) => {
     if (sender?.tab) return { ok: false, error: 'sender_not_allowed' };
     try {
@@ -1469,8 +1470,8 @@ const handlers = {
       }
     };
 
-    // Проверяем ключ только у провайдеров, которые реально выбраны в настройках:
-    // раньше «OpenAI key configured ❌» горел у всех, кто работает на Grok/Gemini.
+    // Check the key only for providers actually selected in settings:
+    // previously «OpenAI key configured ❌» lit up for everyone using Grok/Gemini.
     const used = new Set([prefs.explainProvider, prefs.replyProvider]);
     if (prefs.translationProvider !== 'google') used.add(prefs.translateAiProvider);
     for (const [id, cfg] of Object.entries(PROVIDERS)) {
@@ -1488,9 +1489,9 @@ const handlers = {
       checks.push({ name: 'Google Translate key configured', ok: !!prefs.googleApiKey });
     }
 
-    // X DOM. Health check обычно запускают со страницы настроек, открытой вкладкой
-    // (chrome://extensions/?options=… или options.html), поэтому активная вкладка —
-    // сами настройки. Берём активную, если это X, иначе последнюю открытую вкладку X.
+    // X DOM. The health check is usually run from the settings page opened as a tab
+    // (chrome://extensions/?options=… or options.html), so the active tab is
+    // the settings page itself. Use the active tab if it's X, otherwise the last opened X tab.
     const X_URL_RE = /^https?:\/\/([a-z0-9-]+\.)?(x|twitter)\.com\//i;
     try {
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -1531,7 +1532,7 @@ const handlers = {
       checks.push({ name: 'X / Twitter tab', ok: false, detail: String(e).slice(0, 200) });
     }
 
-    // Последний результат — для «Export report» (см. TTA_DIAG_REPORT).
+    // Last result — for «Export report» (see TTA_DIAG_REPORT).
     try {
       chrome.storage.local.set({ [LAST_HEALTH_KEY]: { at: Date.now(), checks } });
     } catch {}
@@ -1551,9 +1552,9 @@ const handlers = {
 const LAST_HEALTH_KEY = 'tta_last_health';
 const SELECTOR_HEALTH_KEY = 'tta_selector_health';
 
-// Проба X DOM для health check. Исполняется во вкладке X через
-// scripting.executeScript, поэтому функция самодостаточная (без замыканий).
-// Её же вызывает ночной live-canary (tests/e2e/live.spec.mjs).
+// X DOM probe for the health check. Runs in the X tab via
+// scripting.executeScript, so the function is self-contained (no closures).
+// The nightly live canary (tests/e2e/live.spec.mjs) calls it too.
 function xDomProbe() {
   const count = sel => document.querySelectorAll(sel).length;
   const articles = Array.from(document.querySelectorAll('article'));
@@ -1563,7 +1564,7 @@ function xDomProbe() {
     replyBtn: count('[data-testid="reply"]'),
     composer: count('[data-testid="tweetTextarea_0"], div[role="textbox"]'),
     dmInput: count('[data-testid="dmComposerTextInput"]'),
-    // Сколько статей резолвится селекторами уровня 1 (data-testid).
+    // How many articles are resolved by level-1 selectors (data-testid).
     l1: {
       tweetText: articles.filter(a => a.querySelector('[data-testid="tweetText"]')).length,
       authorLink: articles.filter(a => a.querySelector('[data-testid="User-Name"] a[href*="/"]'))
@@ -1572,9 +1573,9 @@ function xDomProbe() {
   };
 }
 
-// Отчёт для GitHub issue: без ключей, MCP-токена и URL, без текста твитов.
-// Все строки дополнительно проходят redact() — ошибки провайдеров иногда
-// повторяют кусок ключа («Incorrect API key provided: sk-…»).
+// Report for a GitHub issue: no keys, MCP token or URL, no tweet text.
+// All strings additionally go through redact() — provider errors sometimes
+// echo part of the key («Incorrect API key provided: sk-…»).
 async function buildDiagReport() {
   const prefs = await getPrefs();
   const local = await new Promise(r =>
@@ -1622,7 +1623,7 @@ async function buildDiagReport() {
           name: redact(c.name),
           ok: !!c.ok,
           ...(c.warn ? { warn: true } : {}),
-          // Деталь вкладки X — это URL (может быть чужой профиль/твит): не выгружаем.
+          // The X tab detail is a URL (may be someone else's profile/tweet): don't export it.
           ...(c.detail && c.name !== 'X / Twitter tab' ? { detail: redact(c.detail) } : {}),
           ...(c.probe ? { probe: c.probe } : {}),
         })),
@@ -1660,12 +1661,12 @@ async function buildDiagReport() {
   };
 }
 
-// Origin allowlist: расширение должно отвечать только на сообщения от content-script'ов
-// и из собственных страниц (options/popup). Без проверки любой iframe в x.com мог бы
-// дёргать TTA_* и тратить чужой токен-бюджет.
+// Origin allowlist: the extension must respond only to messages from content scripts
+// and its own pages (options/popup). Without this check any iframe on x.com could
+// call TTA_* and burn someone else's token budget.
 const ALLOWED_SENDER_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(x|twitter)\.com\//i;
-// Страница самого расширения (options/popup). Без sender.tab — встроенная options;
-// options.html, открытая вкладкой, приходит с tab, но с URL chrome-extension://<id>/.
+// The extension's own page (options/popup). Without sender.tab — the embedded options;
+// options.html opened as a tab comes with tab, but with a chrome-extension://<id>/ URL.
 function isExtensionPage(sender) {
   if (!sender?.id || sender.id !== chrome.runtime.id) return false;
   return !sender.tab || (sender.url || '').startsWith(`chrome-extension://${chrome.runtime.id}/`);
@@ -1689,8 +1690,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-// Долгоживущий порт для стриминга ответа. Один запрос на порт; закрытие порта
-// (кнопка «Стоп», уход со страницы) отменяет все вызовы к провайдеру.
+// Long-lived port for streaming the reply. One request per port; closing the port
+// ("Stop" button, leaving the page) cancels all provider calls.
 const STREAM_PORT_NAME = 'tta-stream';
 chrome.runtime.onConnect?.addListener(port => {
   if (port.name !== STREAM_PORT_NAME) return;

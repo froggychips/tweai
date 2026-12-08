@@ -143,3 +143,18 @@ test('with sync turned off, Save writes to chrome.storage.local instead', async 
   assert.equal('apiKey' in env.sync, false);
   env.close();
 });
+
+test('Save asks for host access to the Custom provider URL', async () => {
+  const env = await openOptions({ sync: { onboardingDone: true } });
+  const asked = [];
+  env.window.chrome.permissions.request = async q => {
+    asked.push(q);
+    return true;
+  };
+  env.$('customBaseUrl').value = 'https://openrouter.ai/api/v1';
+  env.$('save').click();
+  await env.tick(10);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [{ origins: ['https://openrouter.ai/*'] }]);
+  assert.equal(env.sync.customBaseUrl, 'https://openrouter.ai/api/v1');
+  env.close();
+});

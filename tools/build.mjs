@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Сборка артефакта расширения для Chrome Web Store.
+// Builds the extension artifact for the Chrome Web Store.
 //
-// Текущее состояние: vanilla content scripts без bundler — просто копируем
-// рантайм-файлы в dist/, исключая node-репку MCP-сервера, docs, dev-файлы.
-// Когда (если) перейдём на ESM-модули в options/ — этот же скрипт будет
-// запускать esbuild перед копированием.
+// Current state: vanilla content scripts with no bundler — we just copy the
+// runtime files into dist/, excluding the MCP server's node repo, docs, and dev files.
+// When (if) we move to ESM modules in options/, this same script will
+// run esbuild before copying.
 //
-// Использование:
+// Usage:
 //   node tools/build.mjs           # → dist/ + tweai-v<version>.zip
-//   node tools/build.mjs --no-zip  # только dist/
+//   node tools/build.mjs --no-zip  # dist/ only
 
 import { readFile, rm, mkdir, cp, readdir, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -46,9 +46,9 @@ async function copyTree(src, dst) {
 }
 
 async function zipDir(srcDir, outZip) {
-  // Используем системный `zip` — он есть на macOS/Linux и GitHub Actions
-  // runner. Без extra deps: добавлять JS-zip-библиотеку ради одной операции
-  // не стоит.
+  // Use the system `zip` — it is available on macOS/Linux and the GitHub Actions
+  // runner. No extra deps: adding a JS zip library for a single operation
+  // isn't worth it.
   await new Promise((resolve, reject) => {
     const proc = spawn('zip', ['-r', outZip, '.'], { cwd: srcDir, stdio: 'inherit' });
     proc.on('exit', code => (code === 0 ? resolve() : reject(new Error(`zip exit ${code}`))));

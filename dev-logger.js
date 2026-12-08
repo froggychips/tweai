@@ -113,11 +113,11 @@
   window.TTALogger = api;
 
   (function init() {
-    // Источники включения логгера:
-    //  - isDevBuild — нет update_url, расширение загружено unpacked,
-    //  - chrome.storage.local.ttaDebugLogs — пользовательский toggle на странице настроек.
-    // URL/localStorage-флаги намеренно убраны: они подделываются страницей x.com
-    // и могли быть включены вредоносной ссылкой ?tta_debug=1.
+    // What can enable the logger:
+    //  - isDevBuild — no update_url, the extension is loaded unpacked,
+    //  - chrome.storage.local.ttaDebugLogs — a user toggle on the settings page.
+    // URL/localStorage flags were removed on purpose: the x.com page can spoof them,
+    // and a malicious ?tta_debug=1 link could turn them on.
     try {
       chrome.storage?.local
         ?.get({ ttaDebugLogs: false, ttaDebugLogsUntil: 0 })

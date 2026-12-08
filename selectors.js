@@ -1,17 +1,17 @@
 // === TweAI DOM selectors ===
 //
-// X (Twitter) часто переименовывает data-testid атрибуты. Каждая функция здесь
-// пробует несколько стратегий по убыванию надёжности:
-//   1) data-testid — самый точный и долгое время стабильный, но ломается при
-//      редизайнах X.
-//   2) семантические селекторы (ARIA / lang / dir) — реже ломаются, но шумнее.
-//   3) структурные — последний рубеж, может вернуть мусор.
+// X (Twitter) often renames data-testid attributes. Each function here
+// tries several strategies in order of decreasing reliability:
+//   1) data-testid — the most precise and stable for long stretches, but breaks on
+//      X redesigns.
+//   2) semantic selectors (ARIA / lang / dir) — break less often, but are noisier.
+//   3) structural — the last line of defense, may return garbage.
 //
-// Каждая успешная ветка инкрементирует счётчик в chrome.storage.local.
-// Если уровень 1 проваливается часто (например, >30% последних вызовов), это
-// сигнал что X сменил DOM и расширение нужно обновить — см. /docs/TROUBLESHOOTING.md.
+// Each successful branch increments a counter in chrome.storage.local.
+// If level 1 fails often (e.g. >30% of recent calls), that's a
+// signal that X changed its DOM and the extension needs an update — see /docs/TROUBLESHOOTING.md.
 //
-// Загружается перед content_script.js (см. manifest content_scripts.js order).
+// Loaded before content_script.js (see manifest content_scripts.js order).
 
 (() => {
   // All content scripts of the extension share one isolated world, and both
@@ -22,8 +22,8 @@
   const HEALTH_KEY = 'tta_selector_health';
   const HEALTH_BUFFER = 200; // ring buffer last N attempts per selector
 
-  // Local in-memory ring buffer; flushed на storage по таймеру, чтобы не
-  // лупить chrome.storage.local.set на каждый querySelector.
+  // Local in-memory ring buffer; flushed to storage on a timer so we don't
+  // hammer chrome.storage.local.set on every querySelector.
   const localBuffer = {};
   let flushTimer = null;
   const scheduleFlush = () => {
@@ -41,20 +41,20 @@
     slot[level] = (slot[level] || 0) + 1;
     slot.n = (slot.n || 0) + 1;
     if (slot.n > HEALTH_BUFFER) {
-      // Reset ring buffer когда переполняется — храним только свежие.
+      // Reset the ring buffer when it overflows — keep only recent entries.
       for (const k of Object.keys(slot)) slot[k] = 0;
     }
     scheduleFlush();
   }
 
-  // Утилиты
+  // Utilities
   const $ = (root, sel) => (root || document).querySelector(sel);
   const $$ = (root, sel) => Array.from((root || document).querySelectorAll(sel));
 
-  // Текст твита внутри <article>.
+  // Tweet text inside <article>.
   function findTweetText(article) {
     if (!article) return '';
-    // Уровень 1: data-testid
+    // Level 1: data-testid
     let nodes = $$(article, '[data-testid="tweetText"]');
     if (nodes.length) {
       record('tweetText', 'l1');
@@ -63,7 +63,7 @@
         .join('\n')
         .trim();
     }
-    // Уровень 2: семантика — div[dir="auto"][lang]
+    // Level 2: semantics — div[dir="auto"][lang]
     nodes = $$(article, 'div[dir="auto"][lang], span[dir="auto"][lang]');
     if (nodes.length) {
       record('tweetText', 'l2');
@@ -82,7 +82,7 @@
     return '';
   }
 
-  // Анкор-нода для крепления UI поверх твита.
+  // Anchor node for attaching UI on top of a tweet.
   function findTweetAnchor(article) {
     return (
       $(article, '[data-testid="tweetText"]') ||
@@ -91,7 +91,7 @@
     );
   }
 
-  // Ссылка на профиль автора (href вида /handle).
+  // Link to the author's profile (href of the form /handle).
   function findAuthorLink(article) {
     let el = $(article, '[data-testid="User-Name"] a[href*="/"]');
     if (el) {
@@ -107,7 +107,7 @@
     return null;
   }
 
-  // Кнопка-переключатель аккаунта в side nav.
+  // Account switcher button in the side nav.
   function findAccountSwitcher() {
     let el = $(document, '[data-testid="SideNav_AccountSwitcher_Button"]');
     if (el) {
@@ -123,7 +123,7 @@
     return null;
   }
 
-  // Ссылка на свой профиль в side nav (для определения активного handle).
+  // Link to your own profile in the side nav (to determine the active handle).
   function findProfileLink() {
     let el = $(document, '[data-testid="AppTabBar_Profile_Link"]');
     if (el) {
@@ -139,7 +139,7 @@
     return null;
   }
 
-  // Reply composer box внутри статьи или глобально.
+  // Reply composer box inside the article or globally.
   function findComposeBox(root) {
     const r = root || document;
     // X puts the testid on the contenteditable itself (role="textbox"); older markup
@@ -174,7 +174,7 @@
       record('dmComposer', 'l1');
       return list;
     }
-    // У X иногда dm-input — обычный textarea внутри aria-label="Type a message"
+    // On X the dm-input is sometimes a plain textarea inside aria-label="Type a message"
     list = $$(r, '[aria-label*="essage" i] textarea, [aria-label*="essage" i] div[role="textbox"]');
     if (list.length) {
       record('dmComposer', 'l2');
@@ -387,7 +387,7 @@
     findProfileAvatar,
     findProfileBio,
     isProfileHeaderReady,
-    // Для диагностики: текущий снапшот ring-buffer'ов.
+    // For diagnostics: current snapshot of the ring buffers.
     _getHealth: () => JSON.parse(JSON.stringify(localBuffer)),
   };
 })();
