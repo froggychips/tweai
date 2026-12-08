@@ -1,6 +1,6 @@
 {
   "name": "tweai",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "description": "TweAI — AI Reply Assistant for X / Twitter. Chrome extension.",
   "license": "Apache-2.0",

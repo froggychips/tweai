@@ -2,7 +2,7 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.12.0] - 2026-12-08
 
 ### Added
 
