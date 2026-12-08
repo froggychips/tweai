@@ -114,6 +114,13 @@ const baseDefaults = {
   // DeepSeek
   deepseekApiKey: '',
   deepseekModel: 'deepseek-flash',
+  // Anthropic Claude
+  anthropicApiKey: '',
+  anthropicModel: 'claude-haiku-5-5',
+  // Custom OpenAI-compatible endpoint
+  customBaseUrl: '',
+  customApiKey: '',
+  customModel: '',
   // Per-feature routing
   translateAiProvider: 'openai',
   explainProvider: 'openai',
@@ -200,6 +207,14 @@ async function load() {
   // DeepSeek
   $('deepseekApiKey').value = prefs.deepseekApiKey || '';
   setModelSelect('deepseekModel', prefs.deepseekModel || baseDefaults.deepseekModel);
+  // Anthropic
+  $('anthropicApiKey').value = prefs.anthropicApiKey || '';
+  setModelSelect('anthropicModel', prefs.anthropicModel || baseDefaults.anthropicModel);
+  // Custom
+  $('customBaseUrl').value = prefs.customBaseUrl || '';
+  $('customApiKey').value = prefs.customApiKey || '';
+  $('customModel').value = prefs.customModel || '';
+  await loadCachedModelLists(prefs.customBaseUrl);
   // Routing
   $('translateAiProvider').value = prefs.translateAiProvider || 'openai';
   $('explainProvider').value = prefs.explainProvider || 'openai';
@@ -459,6 +474,13 @@ async function saveFields() {
     // DeepSeek
     deepseekApiKey: $('deepseekApiKey').value.trim(),
     deepseekModel: $('deepseekModel').value,
+    // Anthropic
+    anthropicApiKey: $('anthropicApiKey').value.trim(),
+    anthropicModel: $('anthropicModel').value,
+    // Custom
+    customBaseUrl: $('customBaseUrl').value.trim(),
+    customApiKey: $('customApiKey').value.trim(),
+    customModel: $('customModel').value.trim(),
     // Routing
     translateAiProvider: $('translateAiProvider').value,
     explainProvider: $('explainProvider').value,
@@ -512,9 +534,33 @@ function setModelSelect(id, value) {
 // DeepSeek не входит в обязательные host_permissions (иначе Chrome отключил бы
 // расширение у всех до подтверждения нового разрешения при обновлении),
 // поэтому доступ запрашиваем, когда пользователь вводит ключ DeepSeek.
-const OPTIONAL_PROVIDER_ORIGINS = { deepseek: ['https://api.deepseek.com/*'] };
+// Custom: запрашиваем ровно origin, который ввёл пользователь (в манифесте —
+// широкие optional-шаблоны https://*/* и localhost, но выдаётся только этот адрес).
+const OPTIONAL_PROVIDER_ORIGINS = {
+  deepseek: ['https://api.deepseek.com/*'],
+  anthropic: ['https://api.anthropic.com/*'],
+  custom: () => {
+    const origin = customOriginPattern($('customBaseUrl')?.value);
+    return origin ? [origin] : null;
+  },
+};
+
+// https://host/* для любого https-адреса; http — только localhost / 127.0.0.1
+// (ровно то, что покрывают optional_host_permissions). Порт шаблоны не учитывают.
+function customOriginPattern(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  if (u.protocol === 'https:') return `https://${u.hostname}/*`;
+  if (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)) return `http://${u.hostname}/*`;
+  return null;
+}
+
 function requestProviderAccess(provider) {
-  const origins = OPTIONAL_PROVIDER_ORIGINS[provider];
+  let origins = OPTIONAL_PROVIDER_ORIGINS[provider];
+  if (typeof origins === 'function') {
+    origins = origins();
+    if (!origins) return Promise.resolve(false);
+  }
   if (!origins || !chromeApi?.permissions?.request) return Promise.resolve(true);
   // Вызывается прямо из обработчика ввода — нужен пользовательский жест.
   return chromeApi.permissions.request({ origins }).catch(() => false);
@@ -548,6 +594,131 @@ function wireAutoTest(inputId, storageKey, resultId, provider) {
       updateProviderDisplay();
     }, 700);
   });
+}
+
+// === Model lists (↻) ===
+
+// Какие поля обновляет список моделей провайдера и куда писать статус.
+const MODEL_FIELDS = {
+  openai: { selects: ['translateModel', 'explainModel', 'replyModel'], result: 'testResult' },
+  grok: { selects: ['grokModel'], result: 'testGrokResult' },
+  gemini: { selects: ['geminiModel'], result: 'testGeminiResult' },
+  deepseek: { selects: ['deepseekModel'], result: 'testDeepseekResult' },
+  anthropic: { selects: ['anthropicModel'], result: 'testAnthropicResult' },
+  custom: { selects: ['customModel'], result: 'testCustomResult' },
+};
+
+// Добавляет загруженные id в отдельную группу, не трогая статичные опции и
+// выбранное значение (сохранённую свою модель держит setModelSelect).
+function populateModelField(id, models) {
+  const el = $(id);
+  if (!el) return;
+  if (el.tagName === 'INPUT') {
+    const list = el.list;
+    if (!list) return;
+    clear(list);
+    for (const m of models) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      list.appendChild(opt);
+    }
+    return;
+  }
+  const current = el.value;
+  el.querySelector('optgroup[data-fetched]')?.remove();
+  const known = new Set([...el.options].map(o => o.value));
+  const group = document.createElement('optgroup');
+  group.label = i18n('models_from_api') || 'From provider API';
+  group.dataset.fetched = '1';
+  for (const m of models) {
+    if (known.has(m)) continue;
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    group.appendChild(opt);
+  }
+  if (group.children.length) el.appendChild(group);
+  if (current) el.value = current;
+}
+
+// Кэш списков (background кладёт в chrome.storage.local) — без сетевых запросов.
+async function loadCachedModelLists(customBaseUrl) {
+  if (!storageLocal) return;
+  const keys = Object.keys(MODEL_FIELDS).map(p => 'tta:models:' + p);
+  const cache = await areaGet(storageLocal, keys);
+  for (const [provider, { selects }] of Object.entries(MODEL_FIELDS)) {
+    const entry = cache['tta:models:' + provider];
+    if (!Array.isArray(entry?.models)) continue;
+    if (provider === 'custom' && entry.base !== customBaseUrl) continue;
+    for (const id of selects) populateModelField(id, entry.models);
+  }
+}
+
+async function refreshModelList(provider, btn) {
+  const fields = MODEL_FIELDS[provider];
+  const result = $(fields?.result);
+  if (!fields || btn.dataset.busy) return;
+  // Запрос доступа — до первого await, пока жив пользовательский жест.
+  const access = requestProviderAccess(provider);
+  if (provider === 'custom') {
+    if (!customOriginPattern($('customBaseUrl').value)) {
+      showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+      return;
+    }
+  }
+  btn.disabled = true;
+  btn.dataset.busy = '1';
+  try {
+    if (!(await access)) {
+      showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+      return;
+    }
+    if (provider === 'custom') {
+      await storageSet({
+        customBaseUrl: $('customBaseUrl').value.trim(),
+        customApiKey: $('customApiKey').value.trim(),
+      });
+    }
+    const r = await sendMessage({ type: 'TTA_LIST_MODELS', provider });
+    if (r?.ok) {
+      for (const id of fields.selects) populateModelField(id, r.models);
+      showStatus(result, true, i18n('msg_models_loaded', [String(r.models.length)]) || `Models loaded: ${r.models.length}`);
+    } else {
+      showStatus(result, false, (i18n('msg_models_failed') || 'Could not load models: ') + (r?.error || 'error'));
+    }
+  } finally {
+    btn.disabled = false;
+    delete btn.dataset.busy;
+  }
+}
+
+function showStatus(el, ok, text) {
+  if (!el) return;
+  el.textContent = (ok ? '✅ ' : '❌ ') + text;
+  el.style.color = ok ? 'var(--ok)' : 'var(--bad)';
+}
+
+async function testCustomProvider() {
+  const result = $('testCustomResult');
+  if (!customOriginPattern($('customBaseUrl').value)) {
+    showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+    return;
+  }
+  const access = requestProviderAccess('custom');
+  result.textContent = '…';
+  result.style.color = '';
+  if (!(await access)) {
+    showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+    return;
+  }
+  await storageSet({
+    customBaseUrl: $('customBaseUrl').value.trim(),
+    customApiKey: $('customApiKey').value.trim(),
+    customModel: $('customModel').value.trim(),
+  });
+  const r = await sendMessage({ type: 'TTA_TEST_KEY', provider: 'custom' });
+  showStatus(result, !!r?.ok, r?.ok ? 'OK' : r?.error || 'error');
+  updateProviderDisplay();
 }
 
 // === Font picker ===
@@ -624,9 +795,10 @@ function syncToggleButtons() {
 }
 
 async function updateProviderDisplay() {
-  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', replyProvider: 'openai' });
-  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey };
-  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek' };
+  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', anthropicApiKey: '', customBaseUrl: '', replyProvider: 'openai' });
+  // У custom ключ необязателен — «подключён», если задан адрес.
+  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey, anthropic: prefs.anthropicApiKey, custom: prefs.customBaseUrl };
+  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek', anthropic: 'Claude', custom: i18n('tab_custom') || 'Custom' };
   const active = prefs.replyProvider || 'openai';
   const hasKey = Boolean(keyMap[active]);
   const sub = $('card-provider-sub');
@@ -733,6 +905,11 @@ document.addEventListener('DOMContentLoaded', () => {
   wireAutoTest('grokApiKey', 'grokApiKey', 'testGrokResult', 'grok');
   wireAutoTest('deepseekApiKey', 'deepseekApiKey', 'testDeepseekResult', 'deepseek');
   wireAutoTest('geminiApiKey', 'geminiApiKey', 'testGeminiResult', 'gemini');
+  wireAutoTest('anthropicApiKey', 'anthropicApiKey', 'testAnthropicResult', 'anthropic');
+  $('customTest')?.addEventListener('click', testCustomProvider);
+  document.querySelectorAll('.model-refresh').forEach(btn => {
+    btn.addEventListener('click', () => refreshModelList(btn.dataset.provider, btn));
+  });
 
   // Provider card toggle
   $('provider-toggle-btn')?.addEventListener('click', () => {

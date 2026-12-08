@@ -4,6 +4,7 @@ const OPENAI_URL    = 'https://api.openai.com/v1/chat/completions';
 const GROK_URL      = 'https://api.x.ai/v1/chat/completions';
 const GEMINI_BASE   = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEEPSEEK_URL  = 'https://api.deepseek.com/chat/completions';
+const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const GOOGLE_TRANSLATE_URL = 'https://translation.googleapis.com/language/translate/v2';
 
 // === MCP Gateway ============================================================
@@ -194,6 +195,7 @@ const DEFAULT_MODELS = {
   grok:            'grok-4.3',
   gemini:          'gemini-3.5-flash-lite',
   deepseek:        'deepseek-flash',
+  anthropic:       'claude-haiku-5-5',
 };
 
 // Сохранённые у пользователя модели, которые отключены или вот-вот отключатся,
@@ -255,7 +257,16 @@ const baseDefaults = {
   deepseekApiKey: '',
   deepseekModel: DEFAULT_MODELS.deepseek,
 
-  // Per-feature AI provider: 'openai' | 'grok' | 'gemini' | 'deepseek'
+  // Anthropic Claude — Messages API
+  anthropicApiKey: '',
+  anthropicModel: DEFAULT_MODELS.anthropic,
+
+  // Custom OpenAI-compatible endpoint (OpenRouter, Ollama, LM Studio, …). Key optional.
+  customBaseUrl: '',
+  customApiKey: '',
+  customModel: '',
+
+  // Per-feature AI provider: 'openai' | 'grok' | 'gemini' | 'deepseek' | 'anthropic' | 'custom'
   translateAiProvider: 'openai',
   explainProvider:     'openai',
   replyProvider:       'openai',
@@ -303,7 +314,7 @@ async function setPrefs(patch) {
   }));
 }
 
-const SECRET_PREF_KEYS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
+const SECRET_PREF_KEYS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'anthropicApiKey', 'customApiKey', 'googleApiKey', 'mcpToken'];
 
 // === Token usage tracking ===================================================
 
@@ -323,8 +334,8 @@ async function addUsage(usage) {
   const k = todayKey();
   const cur = await getUsage();
   const next = {
-    input:  cur.input  + (usage.prompt_tokens    || usage.promptTokenCount    || 0),
-    output: cur.output + (usage.completion_tokens || usage.candidatesTokenCount || 0),
+    input:  cur.input  + (usage.prompt_tokens    || usage.promptTokenCount    || usage.input_tokens  || 0),
+    output: cur.output + (usage.completion_tokens || usage.candidatesTokenCount || usage.output_tokens || 0),
     calls:  cur.calls  + 1,
   };
   return new Promise(resolve => chrome.storage.local.set({ [k]: next }, resolve));
@@ -385,12 +396,16 @@ async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, lab
 // OpenAI и Grok используют один и тот же wire-format (chat-completions),
 // gemini — свой. Конфиг провайдеров изолирует различия.
 // Провайдеры с OpenAI-совместимым chat-completions отличаются только URL и ключом.
+// url может быть функцией от prefs (custom: адрес задаёт пользователь).
 const openAICompatible = (url, keyField, label) => ({
   keyField,
   label,
-  buildRequest: (apiKey, model, messages, temperature) => ({
-    url,
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+  buildRequest: (apiKey, model, messages, temperature, prefs) => ({
+    url: typeof url === 'function' ? url(prefs || {}) : url,
+    headers: {
+      ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {}),
+      'Content-Type': 'application/json',
+    },
     body: {
       model,
       messages,
@@ -403,10 +418,55 @@ const openAICompatible = (url, keyField, label) => ({
   }),
 });
 
+// Базовый URL custom-провайдера → '<base>/chat/completions'. Принимаем и полный
+// адрес эндпоинта, если пользователь вставил его целиком.
+function customBase(raw) {
+  const base = String(raw || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+  if (!/^https?:\/\/[^/]/i.test(base)) throw new Error('Custom provider: set a base URL (https://… or http://localhost…) in TweAI options');
+  return base;
+}
+
+// Короткие ответы (твит / 2–3 пункта), но у текущих моделей Claude thinking
+// включён по умолчанию и тоже тратит max_tokens — оставляем запас.
+const ANTHROPIC_MAX_TOKENS = 4096;
+const anthropicHeaders = apiKey => ({
+  'x-api-key': apiKey,
+  'anthropic-version': '2023-06-01',
+  'anthropic-dangerous-direct-browser-access': 'true',
+  'Content-Type': 'application/json',
+});
+
 const PROVIDERS = {
   openai:   openAICompatible(OPENAI_URL, 'apiKey', 'OpenAI'),
   grok:     openAICompatible(GROK_URL, 'grokApiKey', 'Grok'),
   deepseek: openAICompatible(DEEPSEEK_URL, 'deepseekApiKey', 'DeepSeek'),
+  // Ключ необязателен (Ollama / LM Studio без авторизации); настроен = есть URL и модель.
+  custom: {
+    ...openAICompatible(p => customBase(p.customBaseUrl) + '/chat/completions', 'customApiKey', 'Custom'),
+    isConfigured: p => !!(p.customBaseUrl && p.customModel),
+  },
+  anthropic: {
+    keyField: 'anthropicApiKey',
+    label: 'Claude',
+    // temperature не передаём: текущие модели Claude отвечают на неё 400.
+    buildRequest: (apiKey, model, messages) => {
+      const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+      const body = {
+        model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        messages: messages
+          .filter(m => m.role !== 'system')
+          .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
+      };
+      if (system) body.system = system;
+      return { url: ANTHROPIC_URL, headers: anthropicHeaders(apiKey), body };
+    },
+    // content — массив блоков; thinking-блоки пропускаем, берём только text.
+    parseResponse: j => ({
+      text: (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim(),
+      usage: j.usage,
+    }),
+  },
   gemini: {
     keyField: 'geminiApiKey',
     label: 'Gemini',
@@ -441,6 +501,8 @@ function modelFor(provider, feature, prefs) {
     case 'gemini':   return prefs.geminiModel || DEFAULT_MODELS.gemini;
     case 'grok':     return prefs.grokModel || DEFAULT_MODELS.grok;
     case 'deepseek': return prefs.deepseekModel || DEFAULT_MODELS.deepseek;
+    case 'anthropic': return prefs.anthropicModel || DEFAULT_MODELS.anthropic;
+    case 'custom':   return prefs.customModel || '';
     default:
       return feature === 'translate' ? prefs.translateModel || DEFAULT_MODELS.openaiTranslate
            : feature === 'explain'   ? prefs.explainModel || DEFAULT_MODELS.openaiExplain
@@ -448,22 +510,27 @@ function modelFor(provider, feature, prefs) {
   }
 }
 
+const providerConfigured = (cfg, prefs) =>
+  cfg.isConfigured ? cfg.isConfigured(prefs) : !!prefs[cfg.keyField];
+
 async function callAI(provider, model, messages, temperature) {
   const cfg = PROVIDERS[provider] || PROVIDERS.openai;
   return withInflightTracking(`${provider}:${model}`, async () => {
     await checkBudget();
     const prefs = await getPrefs();
     const apiKey = prefs[cfg.keyField];
-    if (!apiKey) throw new Error(`Missing ${cfg.label} API key`);
+    if (!providerConfigured(cfg, prefs)) {
+      throw new Error(cfg.isConfigured ? `${cfg.label} provider: set base URL and model in TweAI options` : `Missing ${cfg.label} API key`);
+    }
     let j;
     try {
-      const req = cfg.buildRequest(apiKey, model, messages, temperature);
+      const req = cfg.buildRequest(apiKey, model, messages, temperature, prefs);
       j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
     } catch (e) {
       const msg = String(e);
       // Новые reasoning-модели могут отвергать temperature — повторяем без неё.
       if (typeof temperature === 'number' && /HTTP 400/.test(msg) && /temperature/i.test(msg)) {
-        const req = cfg.buildRequest(apiKey, model, messages, undefined);
+        const req = cfg.buildRequest(apiKey, model, messages, undefined, prefs);
         j = await aiFetch(req.url, req.headers, req.body, { label: cfg.label });
       } else if (/HTTP (400|404)/.test(msg) && /model/i.test(msg)) {
         throw new Error(`${cfg.label}: model "${model}" is unavailable — pick another one in TweAI options. (${msg.slice(0, 200)})`);
@@ -475,6 +542,67 @@ async function callAI(provider, model, messages, temperature) {
     if (usage) await addUsage(usage);
     return text;
   });
+}
+
+// === Model lists ============================================================
+//
+// Списки моделей с API провайдеров для кнопки «↻» в настройках. DEFAULT_MODELS
+// и статичные <option> остаются fallback'ом, если список не загрузился.
+
+// OpenAI отдаёт в /v1/models и не-чатовые модели — их в селект не показываем.
+const NON_CHAT_MODEL_RE = /embedding|whisper|tts|dall-e|moderation|transcribe|audio|realtime|image|search|davinci|babbage/i;
+const openAIModelIds = j => (j.data || []).map(m => m.id).filter(Boolean);
+
+const MODEL_LIST_SOURCES = {
+  openai: {
+    request: p => ({ url: 'https://api.openai.com/v1/models', headers: { Authorization: 'Bearer ' + p.apiKey } }),
+    parse: j => openAIModelIds(j).filter(id => !NON_CHAT_MODEL_RE.test(id)),
+  },
+  grok: {
+    request: p => ({ url: 'https://api.x.ai/v1/models', headers: { Authorization: 'Bearer ' + p.grokApiKey } }),
+    parse: openAIModelIds,
+  },
+  deepseek: {
+    request: p => ({ url: 'https://api.deepseek.com/models', headers: { Authorization: 'Bearer ' + p.deepseekApiKey } }),
+    parse: openAIModelIds,
+  },
+  custom: {
+    request: p => ({
+      url: customBase(p.customBaseUrl) + '/models',
+      headers: p.customApiKey ? { Authorization: 'Bearer ' + p.customApiKey } : {},
+    }),
+    parse: openAIModelIds,
+  },
+  anthropic: {
+    request: p => ({ url: 'https://api.anthropic.com/v1/models?limit=1000', headers: anthropicHeaders(p.anthropicApiKey) }),
+    parse: openAIModelIds,
+  },
+  gemini: {
+    // Ключ в заголовке, а не в ?key= — как и в generateContent.
+    request: p => ({ url: GEMINI_BASE + '?pageSize=1000', headers: { 'x-goog-api-key': p.geminiApiKey } }),
+    parse: j => (j.models || [])
+      .filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean),
+  },
+};
+
+const modelsCacheKey = provider => 'tta:models:' + provider;
+
+async function listModels(provider) {
+  const src = MODEL_LIST_SOURCES[provider];
+  const cfg = PROVIDERS[provider];
+  if (!src || !cfg) throw new Error('Unknown provider: ' + provider);
+  const prefs = await getPrefs();
+  const configured = cfg.isConfigured ? !!prefs.customBaseUrl : !!prefs[cfg.keyField];
+  if (!configured) throw new Error(cfg.isConfigured ? `${cfg.label} provider: set a base URL first` : `Missing ${cfg.label} API key`);
+  const { url, headers } = src.request(prefs);
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`${cfg.label} HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`);
+  const models = [...new Set(src.parse(await r.json()))].sort();
+  const entry = { models, at: Date.now(), ...(provider === 'custom' ? { base: prefs.customBaseUrl } : {}) };
+  await new Promise(resolve => chrome.storage.local.set({ [modelsCacheKey(provider)]: entry }, resolve));
+  return entry;
 }
 
 // === Language helpers =======================================================
@@ -703,6 +831,16 @@ const handlers = {
     }
   },
 
+  // Список моделей провайдера (кнопка «↻» в настройках); кэш — chrome.storage.local.
+  TTA_LIST_MODELS: async (msg, sender) => {
+    if (sender?.tab) return { ok: false, error: 'sender_not_allowed' };
+    try {
+      return { ok: true, provider: msg.provider, ...(await listModels(msg.provider)) };
+    } catch (e) {
+      return { ok: false, error: String(e), provider: msg.provider };
+    }
+  },
+
   TTA_HEALTH_CHECK: async () => {
     const prefs = await getPrefs();
     const checks = [];
@@ -722,7 +860,7 @@ const handlers = {
     const used = new Set([prefs.explainProvider, prefs.replyProvider]);
     if (prefs.translationProvider !== 'google') used.add(prefs.translateAiProvider);
     for (const [id, cfg] of Object.entries(PROVIDERS)) {
-      const hasKey = !!prefs[cfg.keyField];
+      const hasKey = providerConfigured(cfg, prefs);
       if (used.has(id)) checks.push({ name: `${cfg.label} key configured`, ok: hasKey });
       if (hasKey) checks.push({ name: `${cfg.label} reachable`, ...(await probe(id, modelFor(id, 'translate', prefs))) });
     }

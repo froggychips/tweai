@@ -26,6 +26,8 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
    │ generativelang…  │         │ (bearer token,        │
    │ (Gemini)         │         │  extension-only CORS) │
    │ api.deepseek.com │         └───────────────────────┘
+   │ api.anthropic.com│
+   │ custom base URL  │
    └──────────────────┘
 ```
 
@@ -36,7 +38,8 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 - **Settings store** (`baseDefaults`, `getPrefs` / `setPrefs`). Settings live in `chrome.storage.sync` by default or in `chrome.storage.local` when `chrome.storage.local.settingsArea === 'local'` (a per-device flag set from Options). Default model ids live in `DEFAULT_MODELS`.
 - **Model migration** — on `runtime.onInstalled` with `reason: 'update'`, stored model ids listed in `RETIRED_MODELS` (shut down by the provider) are replaced with the documented successor. Custom model ids are left alone.
 - **Persona prompts** (`PERSONAS` constant, 8 built-in + `customPersonas` from settings).
-- **Provider registry** — `PROVIDERS = { openai, grok, deepseek, gemini }`. Each entry has `keyField`, `label`, `buildRequest`, `parseResponse`. OpenAI, Grok and DeepSeek share the chat-completions wire format and are built by `openAICompatible(url, keyField, label)`; Gemini has its own `generateContent` mapping. The dispatcher `callAI(provider, model, messages, temperature)` picks the entry by name; `modelFor(provider, feature, prefs)` picks the model (OpenAI has one per feature: translate / explain / reply; the others one per provider).
+- **Provider registry** — `PROVIDERS = { openai, grok, deepseek, custom, anthropic, gemini }`. Each entry has `keyField`, `label`, `buildRequest(apiKey, model, messages, temperature, prefs)`, `parseResponse`, and optionally `isConfigured(prefs)` (default: key present). OpenAI, Grok, DeepSeek and Custom share the chat-completions wire format and are built by `openAICompatible(url, keyField, label)` (`url` may be a function of prefs; no `Authorization` header without a key). Custom builds `<customBaseUrl>/chat/completions`, its key is optional and it counts as configured once base URL + model are set. Anthropic uses the Messages API (`system` messages → top-level `system`, required `max_tokens`, no `temperature`, text taken from `content[].text`, `usage.input_tokens/output_tokens` fed into `addUsage`). Gemini has its own `generateContent` mapping. The dispatcher `callAI(provider, model, messages, temperature)` picks the entry by name; `modelFor(provider, feature, prefs)` picks the model (OpenAI has one per feature: translate / explain / reply; the others one per provider).
+- **Model lists** — `TTA_LIST_MODELS` (extension pages only) fetches the provider's model list (`GET /v1/models` for OpenAI / Grok / DeepSeek / Custom / Anthropic, `v1beta/models` for Gemini, key in a header) via `MODEL_LIST_SOURCES`, and caches `{ models, at }` in `chrome.storage.local` under `tta:models:<provider>`. `DEFAULT_MODELS` / `RETIRED_MODELS` and the static `<option>`s stay as the fallback.
 - **Model quirks** — `isReasoningModel()` (o-series, gpt-5+) drops `temperature`. If a provider still answers HTTP 400 mentioning `temperature`, `callAI` retries once without it. 400/404 about the model becomes a "model unavailable — pick another in options" error.
 - **`aiFetch()`** — fetch wrapper with `AbortController` timeout (30s default) + exponential backoff retry on 429/5xx.
 - **Language detection** — `detectLanguageLocal()` uses `chrome.i18n.detectLanguage` (local, free); the AI is asked only when Chrome isn't confident. `TTA_TRANSLATE_TWEET` returns `skipped: true` without an AI call when the tweet is already in the target language.
@@ -72,7 +75,7 @@ Every call records success level into a local ring buffer, persisted to `chrome.
 
 ### Options page (`options.html` + `options.js`)
 
-Single page, no modules. Reads/writes `chrome.storage.sync` via `storageGet` / `storageSet`. Key fields auto-test via `TTA_TEST_KEY` (`wireAutoTest`); for providers in `OPTIONAL_PROVIDER_ORIGINS` (DeepSeek) the first keystroke calls `chrome.permissions.request`. `setModelSelect()` keeps a saved model id that isn't in the dropdown instead of overwriting it. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
+Single page, no modules. Reads/writes `chrome.storage.sync` via `storageGet` / `storageSet`. Key fields auto-test via `TTA_TEST_KEY` (`wireAutoTest`); for providers in `OPTIONAL_PROVIDER_ORIGINS` (DeepSeek, Anthropic) the first keystroke calls `chrome.permissions.request`. Custom requests exactly the origin of the typed base URL (`https://host/*`, or `http://localhost|127.0.0.1/*`) on **Test connection** / ↻. `setModelSelect()` keeps a saved model id that isn't in the dropdown instead of overwriting it. The ↻ buttons (`refreshModelList`) call `TTA_LIST_MODELS` and add fetched ids in a separate `<optgroup>`; cached lists are shown on load without network. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
 
 Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` is unset.
 
@@ -103,7 +106,7 @@ The MCP server is excluded from the Chrome Web Store package — users who want 
 
 Nothing. There is no backend server, no telemetry, no analytics. The extension's only outbound calls are:
 
-- The AI provider you chose (OpenAI / Grok / Gemini / DeepSeek),
+- The AI provider you chose (OpenAI / Grok / Gemini / DeepSeek / Anthropic, or the base URL you set for Custom),
 - Google Translate (only if you enabled that path with a key),
 - Your own MCP server (only if you configured `mcpUrl`),
 - `i.pinimg.com` cat pictures (only if you enabled the ad blocker's chill mode).

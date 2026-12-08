@@ -180,3 +180,130 @@ test('health check: no X tab is a warning, not a failure', async () => {
   assert.equal(x.ok, false);
   assert.equal(x.warn, true);
 });
+
+test('Anthropic: Messages API wire format, system extraction, parse, usage', async () => {
+  const bg = loadBackground({
+    sync: { anthropicApiKey: 'sk-ant', replyProvider: 'anthropic' },
+    respond: () => ({
+      json: {
+        content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: ' claude ' }, { type: 'text', text: 'reply' }],
+        usage: { input_tokens: 11, output_tokens: 7 },
+      },
+    }),
+  });
+  const r = await bg.send({ type: 'TTA_GENERATE_REPLY', payload: { text: 'hi', persona: 'skeptic' } });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.text, 'claude reply');
+  const [req] = bg.requests;
+  assert.equal(req.url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(req.headers['x-api-key'], 'sk-ant');
+  assert.equal(req.headers['anthropic-version'], '2023-06-01');
+  assert.equal(req.headers['anthropic-dangerous-direct-browser-access'], 'true');
+  assert.ok(!('Authorization' in req.headers));
+  assert.equal(req.body.model, 'claude-haiku-5-5');
+  assert.ok(req.body.max_tokens > 0);
+  assert.ok(!('temperature' in req.body));
+  assert.match(req.body.system, /You generate a reply tweet/);
+  assert.match(req.body.system, /sharp skeptic/);
+  assert.ok(req.body.messages.every(m => m.role !== 'system'));
+  assert.equal(req.body.messages.length, 1);
+  assert.match(req.body.messages[0].content, /<<<TWEET/);
+  const today = new Date().toLocaleDateString('sv-SE');
+  assert.deepEqual({ ...bg.local['usage:' + today] }, { input: 11, output: 7, calls: 1 });
+});
+
+test('Anthropic: missing key → error; new keys never sent to content scripts', async () => {
+  const bg = loadBackground({ sync: { anthropicApiKey: 'sk-ant', customApiKey: 'c' } });
+  const fromTab = await bg.send({ type: 'TTA_GET_PREFS' }, { tab: { url: 'https://x.com/home' } });
+  assert.ok(!('anthropicApiKey' in fromTab.prefs));
+  assert.ok(!('customApiKey' in fromTab.prefs));
+  const empty = loadBackground();
+  const r = await empty.send({ type: 'TTA_TEST_KEY', provider: 'anthropic' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Missing Claude API key/);
+});
+
+test('custom provider: URL built from base, key optional', async () => {
+  const noKey = loadBackground({ sync: { customBaseUrl: 'http://localhost:11434/v1/', customModel: 'llama3.3' } });
+  assert.equal((await noKey.send({ type: 'TTA_TEST_KEY', provider: 'custom' })).ok, true);
+  assert.equal(noKey.requests[0].url, 'http://localhost:11434/v1/chat/completions');
+  assert.ok(!('Authorization' in noKey.requests[0].headers));
+  assert.equal(noKey.requests[0].body.model, 'llama3.3');
+
+  const withKey = loadBackground({
+    sync: { customBaseUrl: 'https://openrouter.ai/api/v1/chat/completions', customApiKey: 'sk-or', customModel: 'x/y' },
+  });
+  assert.equal((await withKey.send({ type: 'TTA_TEST_KEY', provider: 'custom' })).ok, true);
+  assert.equal(withKey.requests[0].url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(withKey.requests[0].headers.Authorization, 'Bearer sk-or');
+
+  const unset = loadBackground({ sync: { customModel: 'm' } });
+  const r = await unset.send({ type: 'TTA_TEST_KEY', provider: 'custom' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /base URL/);
+  assert.equal(unset.requests.length, 0);
+});
+
+test('TTA_LIST_MODELS: OpenAI format, filtered and cached', async () => {
+  const bg = loadBackground({
+    sync: { apiKey: 'sk-o' },
+    respond: () => ({ json: { data: [{ id: 'gpt-6.2-sol' }, { id: 'text-embedding-3-small' }, { id: 'gpt-6-luna' }, { id: 'whisper-1' }] } }),
+  });
+  const r = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'openai' });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual([...r.models], ['gpt-6-luna', 'gpt-6.2-sol']);
+  assert.equal(bg.requests[0].url, 'https://api.openai.com/v1/models');
+  assert.equal(bg.requests[0].headers.Authorization, 'Bearer sk-o');
+  const cached = bg.local['tta:models:openai'];
+  assert.deepEqual([...cached.models], ['gpt-6-luna', 'gpt-6.2-sol']);
+  assert.equal(typeof cached.at, 'number');
+});
+
+test('TTA_LIST_MODELS: custom, Anthropic and Gemini', async () => {
+  const bg = loadBackground({
+    sync: { customBaseUrl: 'http://127.0.0.1:1234/v1', anthropicApiKey: 'sk-ant', geminiApiKey: 'AIza' },
+    respond: req => {
+      if (req.url.includes('anthropic')) return { json: { data: [{ id: 'claude-sonnet-5-5', type: 'model' }, { id: 'claude-haiku-5-5', type: 'model' }], has_more: false } };
+      if (req.url.includes('generativelanguage')) {
+        return {
+          json: {
+            models: [
+              { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+              { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+            ],
+          },
+        };
+      }
+      return { json: { object: 'list', data: [{ id: 'qwen3-8b' }] } };
+    },
+  });
+  const custom = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'custom' });
+  assert.deepEqual([...custom.models], ['qwen3-8b']);
+  assert.equal(bg.requests[0].url, 'http://127.0.0.1:1234/v1/models');
+  assert.equal(bg.local['tta:models:custom'].base, 'http://127.0.0.1:1234/v1');
+
+  const anthropic = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'anthropic' });
+  assert.deepEqual([...anthropic.models], ['claude-haiku-5-5', 'claude-sonnet-5-5']);
+  assert.match(bg.requests[1].url, /^https:\/\/api\.anthropic\.com\/v1\/models/);
+  assert.equal(bg.requests[1].headers['x-api-key'], 'sk-ant');
+  assert.equal(bg.requests[1].headers['anthropic-version'], '2023-06-01');
+
+  const gemini = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'gemini' });
+  assert.deepEqual([...gemini.models], ['gemini-3.5-flash-lite']);
+  assert.match(bg.requests[2].url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models/);
+  assert.equal(bg.requests[2].headers['x-goog-api-key'], 'AIza');
+  assert.ok(!bg.requests[2].url.includes('AIza'));
+});
+
+test('TTA_LIST_MODELS: errors and content-script senders', async () => {
+  const bg = loadBackground({ sync: { grokApiKey: 'bad' }, respond: () => ({ status: 401, text: 'invalid key' }) });
+  const r = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'grok' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Grok HTTP 401/);
+  assert.ok(!('tta:models:grok' in bg.local));
+  const fromTab = await bg.send({ type: 'TTA_LIST_MODELS', provider: 'grok' }, { tab: { url: 'https://x.com/home' } });
+  assert.equal(fromTab.ok, false);
+  assert.equal(bg.requests.length, 1);
+  const noKey = await loadBackground().send({ type: 'TTA_LIST_MODELS', provider: 'deepseek' });
+  assert.match(noKey.error, /Missing DeepSeek API key/);
+});

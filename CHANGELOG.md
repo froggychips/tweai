@@ -2,6 +2,13 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Anthropic Claude provider (Messages API; default model `claude-haiku-5-5`). Selectable per task in **Who does what**, covered by key auto-test and health check; Chrome asks for access to `api.anthropic.com` when you add a key
+- **Custom (OpenAI-compatible)** provider: base URL + optional key + model id — OpenRouter, Ollama, LM Studio and the like. Only the origin you type is requested at runtime (`optional_host_permissions` gains `https://*/*` as the pattern that covers it; nothing is granted at install)
+- **↻** next to each model list loads the provider's current models (`TTA_LIST_MODELS`, cached in `chrome.storage.local`); built-in defaults remain the fallback
+
 ## [1.11.0] - 2026-12-04
 
 ### Added

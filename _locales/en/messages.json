@@ -176,5 +176,22 @@
   "label_sync_settings": { "message": "Sync settings and API keys through my Google account" },
   "storage_hint": { "message": "Off: everything stays on this device only (also lifts Chrome's sync size limit, useful for long custom personas). Turning it off removes TweAI settings from Chrome sync, so your other devices lose them." },
   "msg_save_failed": { "message": "Not saved" },
-  "msg_save_failed_hint": { "message": "Chrome refused to save: " }
+  "msg_save_failed_hint": { "message": "Chrome refused to save: " },
+  "tab_custom": { "message": "Custom" },
+  "provider_custom": { "message": "Custom (OpenAI-compatible)" },
+  "custom_hint": { "message": "Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once for access to this address." },
+  "label_base_url": { "message": "Base URL" },
+  "label_api_key_optional": { "message": "API key (optional)" },
+  "label_model_id": { "message": "Model id" },
+  "btn_test_connection": { "message": "Test connection" },
+  "btn_refresh_models_title": { "message": "Load the model list from the provider" },
+  "models_from_api": { "message": "From provider API" },
+  "msg_models_loaded": {
+    "message": "Models loaded: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "12" }
+    }
+  },
+  "msg_models_failed": { "message": "Could not load models: " },
+  "msg_custom_bad_url": { "message": "Enter an https:// URL or a localhost address" }
 }

@@ -1,6 +1,6 @@
 # TweAI — AI Reply Assistant for X (Twitter)
 
-> Open-source Chrome extension that drafts AI replies on X / Twitter in your own voice, with personas, multilingual support, and your own OpenAI, Grok, Gemini or DeepSeek key. **No subscription. No backend. Your key, your data.**
+> Open-source Chrome extension that drafts AI replies on X / Twitter in your own voice, with personas, multilingual support, and your own OpenAI, Grok, Gemini, DeepSeek or Claude key — or any OpenAI-compatible endpoint, including a local model. **No subscription. No backend. Your key, your data.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-yellow.svg)](https://developer.chrome.com/docs/extensions/mv3/intro/)
@@ -34,7 +34,7 @@ the same problem.
 - 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, at most 3 requests at a time; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
 - 🎯 **Deep context** — optionally include the author's recent tweets (their replies in the current thread on a status page) so the reply matches the conversation.
 - 💬 **DM composer** — same prompt + Tweet flow for direct messages.
-- 🧠 **Four AI providers** — OpenAI, Grok (xAI), Google Gemini, DeepSeek. Pick a provider per task: translate, explain, reply.
+- 🧠 **AI providers** — OpenAI, Grok (xAI), Google Gemini, DeepSeek, Anthropic Claude, plus any **OpenAI-compatible** endpoint (OpenRouter, local Ollama / LM Studio). Pick a provider per task: translate, explain, reply. The ↻ button next to a model list loads the provider's current models.
 - 💸 **Token budget** — daily soft-limit on input + output tokens (resets at your local midnight); blocks API calls when exceeded.
 - 🩺 **Diagnostics** — one-click health check verifies keys of the providers you use, their connectivity, and that X DOM selectors still match on your open x.com tab.
 - 🔑 **BYOK** — your own API keys, stored in Chrome. Nothing transits a server we control.
@@ -69,11 +69,13 @@ _Coming soon. The extension is currently in beta — install from source above._
    | Grok (xAI) | `xai-…` | [console.x.ai](https://console.x.ai) |
    | Gemini | `AIza…` | [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey) |
    | DeepSeek | `sk-…` | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
+   | Anthropic Claude | `sk-ant-…` | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) |
+   | Custom (OpenAI-compatible) | optional | base URL + model id, e.g. `https://openrouter.ai/api/v1`, `http://localhost:11434/v1` (Ollama), `http://localhost:1234/v1` (LM Studio) |
 
-   The key is tested automatically as you type. For DeepSeek, Chrome asks once for permission to reach `api.deepseek.com`.
+   The key is tested automatically as you type (Custom: **Test connection** button). For DeepSeek and Claude, Chrome asks once for permission to reach `api.deepseek.com` / `api.anthropic.com`; for Custom, it asks for the one address you entered. Ollama rejects requests from extensions unless started with `OLLAMA_ORIGINS=chrome-extension://*`; in LM Studio enable CORS in the server settings.
 3. Optionally:
    - In **Who does what**, choose a provider per task (translate / explain / reply).
-   - Pick models. Defaults: OpenAI `gpt-6-luna` (translate) and `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-flash`.
+   - Pick models. Defaults: OpenAI `gpt-6-luna` (translate) and `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-flash`, Claude `claude-haiku-5-5`. Click **↻** next to a model list to load the provider's current models (cached locally); a saved model id that isn't listed is kept.
    - Set a **default persona** and a **default reply language** (or `auto` to match your browser).
    - Switch translation to the **Google Translate API** if you have a key (cheaper for high-volume timeline translation).
 4. Click **Save**.
@@ -99,7 +101,7 @@ _Coming soon. The extension is currently in beta — install from source above._
 | `webNavigation` | Detect SPA navigation on x.com so the UI survives client-side routing. |
 | `alarms` | Keep the service worker alive during long AI requests. |
 | `host_permissions` | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`. |
-| `optional_host_permissions` | `api.deepseek.com` (asked when you add a DeepSeek key), `127.0.0.1` / `localhost` (MCP gateway). |
+| `optional_host_permissions` | Nothing here is granted at install. `api.deepseek.com` / `api.anthropic.com` — asked when you add a DeepSeek / Claude key. `https://*/*` — only so the Custom provider can ask for **the one origin you type** (e.g. `https://openrouter.ai/*`); TweAI never requests the whole pattern. `127.0.0.1` / `localhost` — MCP gateway and local Custom providers (Ollama, LM Studio). |
 
 ## MCP gateway (optional)
 
