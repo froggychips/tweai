@@ -31,8 +31,40 @@ X periodically renames `data-testid` attributes. TweAI has fallback strategies (
 
 **Fix:**
 
-- If this is your repo: update the relevant `find*` function in `selectors.js`, add a new fallback strategy at level 2 or 3.
-- If you're a user: open a [GitHub issue](https://github.com/froggychips/tweai/issues) with the output of the `tta_selector_health` dump.
+- If this is your repo: update the relevant `find*` function in `selectors.js`, add a new fallback strategy at level 2 or 3, update the snapshots in `tests/fixtures/x/` and run `npm run test:e2e`.
+- If you're a user: open a [GitHub issue](https://github.com/froggychips/tweai/issues) with the diagnostics report (see [How do I file a useful bug report](#how-do-i-file-a-useful-bug-report)) — it includes the selector statistics.
+
+## Selector canary
+
+X DOM breakage is caught by `.github/workflows/canary.yml`:
+
+- **Fixtures** (every PR touching `selectors.js` / `content_script.js` / `tests/e2e`, and nightly): `npm run test:e2e` loads the extension into headless Chromium and runs it on saved X pages (`tests/fixtures/x/`), as is and with `data-testid` / `lang` stripped, so the level 2/3 fallbacks stay working. No network, no keys.
+- **Live** (nightly, optional): opens the real `https://x.com/home` with a throwaway account, runs the same DOM probe as **Run health check** and fails if the level-1 (`data-testid`) hit rate drops below `CANARY_MIN_L1` (repository variable, default `0.75`). On failure it opens an issue labelled `selectors-broken`, or comments on the open one. The report contains only counts — no post text, handles or URLs. If the `X_STORAGE_STATE` secret doesn't exist, the job is skipped.
+
+### Creating the `X_STORAGE_STATE` secret
+
+Use a **throwaway X account** created for this purpose only — never your main account. The secret is a full login session: anyone with repository admin access, or a malicious workflow change, could use it.
+
+1. Create a new X account, follow a dozen active accounts so `/home` has posts. Don't link a phone number or payment method you care about.
+2. Save its session with Playwright on your machine:
+
+   ```bash
+   npx playwright open --save-storage=x-state.json https://x.com/login
+   ```
+
+   Log in in the window that opens, wait until the home timeline loads, close the window.
+3. Add it as a secret (base64, one line):
+
+   ```bash
+   base64 < x-state.json | tr -d '\n' | gh secret set X_STORAGE_STATE --repo froggychips/tweai
+   rm x-state.json
+   ```
+
+4. Run **Actions → Selector canary → Run workflow** to check. Optionally set the threshold: `gh variable set CANARY_MIN_L1 --body 0.8`.
+
+The session expires after some weeks or when X asks for a re-login; the issue then says "storage state is no longer logged in" — repeat steps 2–3. To turn the live job off, delete the secret.
+
+To run it locally: `X_STORAGE_STATE_PATH=x-state.json npm run test:e2e:live` (add `HEADED=1` to watch).
 
 ## "Daily token budget exceeded"
 
@@ -90,10 +122,10 @@ Chrome sync allows 8 KB per item and ~100 KB in total; a few long custom persona
 
 ## How do I file a useful bug report
 
-Run health check, capture its output, and include:
+1. Open x.com in a tab (so the check can probe the page), then Options → Advanced settings → For developers → Diagnostics → **Run health check**.
+2. Click **Export report for an issue**. The report is copied to the clipboard and downloaded as `tweai-report-<date>.md`.
+3. Open a [bug report](https://github.com/froggychips/tweai/issues/new?template=bug_report.yml) and paste the report.
 
-- Chrome version (`chrome://version`)
-- TweAI version (manifest.json or extensions page)
-- Steps to reproduce
-- DevTools Console output (filter to "TweAI" or "TTA")
-- `chrome.storage.local.get('tta_selector_health', console.log)` dump if X UI looks broken
+The report contains: TweAI version, browser user agent, UI locale, settings storage (sync / local), which provider does translate / explain / reply and which providers have a key (names only), model ids, whether MCP is configured, the last health-check result and selector statistics (hits per selector per level). It never contains API keys, the MCP token or URL, page URLs or post text; error messages are scrubbed of anything that looks like a key or URL. Read it before posting anyway.
+
+Also useful: steps to reproduce and DevTools Console output (filter to "TweAI" or "TTA").

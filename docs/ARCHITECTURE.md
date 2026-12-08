@@ -43,8 +43,10 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 - **Token budgeting** (`checkBudget` / `addUsage`) — daily quota stored under `usage:YYYY-MM-DD` (user's local date) in `chrome.storage.local`.
 - **MCP client** — `mcpFetch` with 5-min in-memory cache; `mcpGetProfile`, `mcpGetRecentTweets`.
 - **SW keep-alive** — `chrome.alarms` registered while `inflightCount > 0`; `chrome.storage.session.tta_inflight_requests` tracks pending calls for restart visibility.
-- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_DETECT_LANGUAGE`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_GET_USAGE` / `TTA_RESET_USAGE`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_OPEN_SETTINGS`, `TTA_MCP_*`. Each handler is `async (msg, sender) => result`; the listener validates `sender` origin before dispatch. `TTA_GET_PREFS` strips API keys and the MCP token (`SECRET_PREF_KEYS`) when the sender is a tab.
+- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_DETECT_LANGUAGE`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_GET_USAGE` / `TTA_RESET_USAGE`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_DIAG_REPORT`, `TTA_OPEN_SETTINGS`, `TTA_MCP_*`. Each handler is `async (msg, sender) => result`; the listener validates `sender` origin before dispatch. `TTA_GET_PREFS` strips API keys and the MCP token (`SECRET_PREF_KEYS`) when the sender is a tab.
 - **Health check** — key + reachability only for providers selected in settings (plus reachability for any other configured key); X DOM probe runs on the active tab if it's X, otherwise on the most recently used open x.com tab; no X tab → warning, not failure.
+  The DOM probe is `xDomProbe()` (also used by the nightly live selector canary); it counts articles resolved by level-1 selectors. The last result is kept in `chrome.storage.local.tta_last_health`.
+- **Diagnostics report** (`TTA_DIAG_REPORT`, Options → Diagnostics → Export report) — versions, UA, locale, provider names, last health check, selector-health summary. Built from an allowlist of fields; error strings pass through `redact()` (known key values, key-like tokens, URLs). Never contains keys, MCP token/URL, page URLs or post text (`tests/diag-report.test.mjs`).
 
 ### Content script (`content_script.js`)
 

@@ -56,7 +56,8 @@
     nodes = $$(article, 'div[dir="auto"][lang], span[dir="auto"][lang]');
     if (nodes.length) { record('tweetText', 'l2'); return nodes.map(n => n.innerText.trim()).join('\n').trim(); }
     // Уровень 3: первый осмысленный текстовый блок
-    const fallback = $(article, 'article > div > div > div');
+    // (первый блок с текстом: первым у X идёт пустая колонка аватара / socialContext)
+    const fallback = $$(article, 'article > div > div > div').find(n => n.innerText?.trim());
     if (fallback?.innerText) { record('tweetText', 'l3'); return fallback.innerText.trim(); }
     record('tweetText', 'miss');
     return '';
@@ -102,7 +103,9 @@
   // Reply composer box внутри статьи или глобально.
   function findComposeBox(root) {
     const r = root || document;
-    let el = $(r, '[data-testid="tweetTextarea_0"] div[role="textbox"]');
+    // У X testid висит на самом contenteditable (role="textbox"); старый вариант —
+    // textbox внутри обёртки с testid. Оба считаем уровнем 1.
+    let el = $(r, '[data-testid="tweetTextarea_0"][role="textbox"], [data-testid="tweetTextarea_0"] div[role="textbox"]');
     if (el) { record('composeBox', 'l1'); return el; }
     el = $(r, 'div[role="textbox"]');
     if (el) { record('composeBox', 'l2'); return el; }

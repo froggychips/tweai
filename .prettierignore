@@ -6,3 +6,6 @@ tweai-mcp-server
 _locales
 LICENSE
 .git
+test-results
+playwright-report
+tests/fixtures

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!--
+  Minimal snapshot of a profile page (https://x.com/<handle>): header with
+  UserName / UserDescription / follower links, profile tabs and the posts
+  timeline. See home.html for what is kept and why.
+-->
+<html dir="ltr" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grace (@grace_dev) / X</title>
+</head>
+<body style="background-color:#000;color:#e7e9ea">
+<div id="react-root">
+<div class="css-175oi2r r-13awgt0 r-12vffkv">
+<header role="banner" class="css-175oi2r">
+  <div class="css-175oi2r">
+    <nav aria-label="Primary navigation" role="navigation" class="css-175oi2r">
+      <a href="/home" aria-label="Home" role="link" data-testid="AppTabBar_Home_Link"><div dir="ltr"><span>Home</span></div></a>
+      <a href="/tweai_canary" aria-label="Profile" role="link" data-testid="AppTabBar_Profile_Link"><div dir="ltr"><span>Profile</span></div></a>
+    </nav>
+    <button aria-label="Account menu" role="button" type="button" data-testid="SideNav_AccountSwitcher_Button">
+      <div><div dir="ltr"><span>TweAI Canary</span></div><div dir="ltr"><span>@tweai_canary</span></div></div>
+    </button>
+  </div>
+</header>
+<main role="main" class="css-175oi2r">
+<div class="css-175oi2r" data-testid="primaryColumn">
+  <div class="css-175oi2r">
+    <div data-testid="UserName">
+      <div><div dir="ltr"><span>Grace</span></div></div>
+      <div><div dir="ltr"><span>@grace_dev</span></div></div>
+    </div>
+    <div data-testid="UserDescription" dir="auto" lang="en"><span>Building browser things. Opinions are cached for 5 minutes.</span></div>
+    <div class="css-175oi2r">
+      <a href="/grace_dev/following" role="link"><span>412</span> <span>Following</span></a>
+      <a href="/grace_dev/verified_followers" role="link"><span>12.4K</span> <span>Followers</span></a>
+    </div>
+  </div>
+  <nav aria-label="Profile timelines" role="navigation">
+    <div role="tablist" data-testid="ScrollSnap-List">
+      <a href="/grace_dev" role="tab" aria-selected="true"><span>Posts</span></a>
+      <a href="/grace_dev/with_replies" role="tab" aria-selected="false"><span>Replies</span></a>
+    </div>
+  </nav>
+  <section aria-labelledby="accessible-list-3" role="region" class="css-175oi2r">
+    <h1 id="accessible-list-3" dir="ltr">Grace’s posts</h1>
+    <div aria-label="Timeline: Grace’s posts">
+      <div data-testid="cellInnerDiv">
+        <div class="css-175oi2r"><div class="css-175oi2r">
+          <article aria-labelledby="id__p1" role="article" tabindex="0" data-testid="tweet">
+            <div class="css-175oi2r"><div class="css-175oi2r">
+              <div class="css-175oi2r r-avatar">
+                <div data-testid="Tweet-User-Avatar"><a href="/grace_dev" role="link" tabindex="-1" aria-hidden="true"><img alt="" src="data:,"></a></div>
+              </div>
+              <div class="css-175oi2r r-body">
+                <div data-testid="User-Name">
+                  <div><a href="/grace_dev" role="link"><div dir="ltr"><span>Grace</span></div></a></div>
+                  <div><a href="/grace_dev" role="link" tabindex="-1"><div dir="ltr"><span>@grace_dev</span></div></a>
+                    <a href="/grace_dev/status/1865000000000000020" role="link"><time datetime="2026-12-06T12:00:00.000Z">Dec 6</time></a></div>
+                </div>
+                <div><div id="id__p1" lang="en" dir="auto" data-testid="tweetText"><span>Today’s yak: a MutationObserver that re-scanned the whole document on every new tweet.</span></div></div>
+                <div role="group" aria-label="Reply, Repost, Like">
+                  <button aria-label="Reply" role="button" type="button" data-testid="reply"></button>
+                  <button aria-label="Repost" role="button" type="button" data-testid="retweet"></button>
+                  <button aria-label="Like" role="button" type="button" data-testid="like"></button>
+                </div>
+              </div>
+            </div></div>
+          </article>
+        </div></div>
+      </div>
+      <div data-testid="cellInnerDiv">
+        <div class="css-175oi2r"><div class="css-175oi2r">
+          <article aria-labelledby="id__p2" role="article" tabindex="0" data-testid="tweet">
+            <div class="css-175oi2r"><div class="css-175oi2r">
+              <div class="css-175oi2r r-avatar">
+                <div data-testid="Tweet-User-Avatar"><a href="/grace_dev" role="link" tabindex="-1" aria-hidden="true"><img alt="" src="data:,"></a></div>
+              </div>
+              <div class="css-175oi2r r-body">
+                <div data-testid="User-Name">
+                  <div><a href="/grace_dev" role="link"><div dir="ltr"><span>Grace</span></div></a></div>
+                  <div><a href="/grace_dev" role="link" tabindex="-1"><div dir="ltr"><span>@grace_dev</span></div></a>
+                    <a href="/grace_dev/status/1865000000000000021" role="link"><time datetime="2026-12-05T12:00:00.000Z">Dec 5</time></a></div>
+                </div>
+                <div><div id="id__p2" lang="de" dir="auto" data-testid="tweetText"><span>Heute gelernt: chrome.storage.sync hat ein Limit von 8 KB pro Eintrag.</span></div></div>
+                <div role="group" aria-label="Reply, Repost, Like">
+                  <button aria-label="Reply" role="button" type="button" data-testid="reply"></button>
+                  <button aria-label="Repost" role="button" type="button" data-testid="retweet"></button>
+                  <button aria-label="Like" role="button" type="button" data-testid="like"></button>
+                </div>
+              </div>
+            </div></div>
+          </article>
+        </div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</main>
+</div>
+</div>
+</body>
+</html>

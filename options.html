@@ -550,6 +550,9 @@
               <h2 data-i18n="section_diag_title">🩺 Diagnostics</h2>
               <button id="healthRun" class="btn primary" data-i18n="btn_run_health">Run health check</button>
               <div id="healthResult"></div>
+              <button id="diagExport" class="btn" data-i18n="btn_export_report">Export report for an issue</button>
+              <div class="hint muted" data-i18n="diag_export_hint">Copies a report to the clipboard and downloads it. Contains versions, provider names, the last health check and selector statistics. No API keys, tokens, URLs or tweet text.</div>
+              <div id="diagExportStatus" class="hint" role="status"></div>
             </section>
 
           </div>

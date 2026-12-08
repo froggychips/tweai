@@ -756,24 +756,111 @@ const handlers = {
         checks.push({ name: 'X / Twitter tab', ok: true, detail: tab.url.slice(0, 120) });
         const [{ result }] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          func: () => ({
-            articles: document.querySelectorAll('article').length,
-            tweetText: document.querySelectorAll('[data-testid="tweetText"]').length,
-            replyBtn:  document.querySelectorAll('[data-testid="reply"]').length,
-            composer:  document.querySelectorAll('[data-testid="tweetTextarea_0"], div[role="textbox"]').length,
-            dmInput:   document.querySelectorAll('[data-testid="dmComposerTextInput"]').length,
-          }),
+          func: xDomProbe,
         });
         const ok = result.articles > 0 || result.composer > 0 || result.dmInput > 0;
-        checks.push({ name: 'X DOM selectors found', ok, detail: `articles:${result.articles} tweetText:${result.tweetText} reply:${result.replyBtn} composer:${result.composer} dm:${result.dmInput}` });
+        checks.push({ name: 'X DOM selectors found', ok, detail: `articles:${result.articles} tweetText:${result.tweetText} reply:${result.replyBtn} composer:${result.composer} dm:${result.dmInput}`, probe: result });
       }
     } catch (e) { checks.push({ name: 'X / Twitter tab', ok: false, detail: String(e).slice(0, 200) }); }
 
+    // Последний результат — для «Export report» (см. TTA_DIAG_REPORT).
+    try { chrome.storage.local.set({ [LAST_HEALTH_KEY]: { at: Date.now(), checks } }); } catch {}
     return { ok: true, checks };
   },
 
+  TTA_DIAG_REPORT: async () => ({ ok: true, report: await buildDiagReport() }),
+
   TTA_OPEN_SETTINGS: async () => { await chrome.runtime.openOptionsPage(); return { ok: true }; },
 };
+
+// === Diagnostics ============================================================
+
+const LAST_HEALTH_KEY = 'tta_last_health';
+const SELECTOR_HEALTH_KEY = 'tta_selector_health';
+
+// Проба X DOM для health check. Исполняется во вкладке X через
+// scripting.executeScript, поэтому функция самодостаточная (без замыканий).
+// Её же вызывает ночной live-canary (tests/e2e/live.spec.mjs).
+function xDomProbe() {
+  const count = sel => document.querySelectorAll(sel).length;
+  const articles = Array.from(document.querySelectorAll('article'));
+  return {
+    articles: articles.length,
+    tweetText: count('[data-testid="tweetText"]'),
+    replyBtn: count('[data-testid="reply"]'),
+    composer: count('[data-testid="tweetTextarea_0"], div[role="textbox"]'),
+    dmInput: count('[data-testid="dmComposerTextInput"]'),
+    // Сколько статей резолвится селекторами уровня 1 (data-testid).
+    l1: {
+      tweetText: articles.filter(a => a.querySelector('[data-testid="tweetText"]')).length,
+      authorLink: articles.filter(a => a.querySelector('[data-testid="User-Name"] a[href*="/"]')).length,
+    },
+  };
+}
+
+// Отчёт для GitHub issue: без ключей, MCP-токена и URL, без текста твитов.
+// Все строки дополнительно проходят redact() — ошибки провайдеров иногда
+// повторяют кусок ключа («Incorrect API key provided: sk-…»).
+async function buildDiagReport() {
+  const prefs = await getPrefs();
+  const local = await new Promise(r =>
+    chrome.storage.local.get({ [LAST_HEALTH_KEY]: null, [SELECTOR_HEALTH_KEY]: {}, [SETTINGS_AREA_KEY]: 'sync' }, r));
+  const secrets = SECRET_PREF_KEYS.map(k => prefs[k]).filter(v => typeof v === 'string' && v.length >= 4);
+  const redact = str => {
+    let out = String(str);
+    for (const v of secrets) out = out.split(v).join('[redacted]');
+    return out
+      .replace(/https?:\/\/[^\s'"]+/gi, u => { try { return new URL(u).origin + '/…'; } catch { return '[url]'; } })
+      .replace(/\b(sk|xai)-[A-Za-z0-9_*-]{6,}/g, '[redacted]')
+      .replace(/\bAIza[0-9A-Za-z_-]{10,}/g, '[redacted]')
+      .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+      .slice(0, 300);
+  };
+
+  const selectorHealth = {};
+  for (const [name, s] of Object.entries(local[SELECTOR_HEALTH_KEY] || {})) {
+    const c = { l1: s.l1 | 0, l2: s.l2 | 0, l3: s.l3 | 0, miss: s.miss | 0 };
+    const total = c.l1 + c.l2 + c.l3 + c.miss;
+    selectorHealth[name] = { ...c, total, l1Rate: total ? Math.round((c.l1 / total) * 100) / 100 : null };
+  }
+
+  const last = local[LAST_HEALTH_KEY];
+  const lastHealthCheck = last ? {
+    at: new Date(last.at).toISOString(),
+    checks: (last.checks || []).map(c => ({
+      name: redact(c.name),
+      ok: !!c.ok,
+      ...(c.warn ? { warn: true } : {}),
+      // Деталь вкладки X — это URL (может быть чужой профиль/твит): не выгружаем.
+      ...(c.detail && c.name !== 'X / Twitter tab' ? { detail: redact(c.detail) } : {}),
+      ...(c.probe ? { probe: c.probe } : {}),
+    })),
+  } : null;
+
+  const translate = prefs.translationProvider === 'google' ? 'google' : prefs.translateAiProvider;
+  const manifest = chrome.runtime.getManifest?.() || {};
+  return {
+    generatedAt: new Date().toISOString(),
+    extensionVersion: manifest.version || 'unknown',
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+    locale: chrome.i18n?.getUILanguage?.() || 'unknown',
+    settingsArea: local[SETTINGS_AREA_KEY] === 'local' ? 'local' : 'sync',
+    providers: {
+      translate, explain: prefs.explainProvider, reply: prefs.replyProvider,
+      keysConfigured: Object.entries(PROVIDERS).filter(([, cfg]) => !!prefs[cfg.keyField]).map(([id]) => id)
+        .concat(prefs.googleApiKey ? ['google'] : []),
+      models: {
+        openai: [prefs.translateModel, prefs.explainModel, prefs.replyModel].map(redact),
+        grok: redact(prefs.grokModel), gemini: redact(prefs.geminiModel), deepseek: redact(prefs.deepseekModel),
+      },
+    },
+    mcpConfigured: !!prefs.mcpUrl,
+    autoTranslateTweets: !!prefs.autoTranslateTweets,
+    targetLanguage: redact(prefs.targetLanguage),
+    lastHealthCheck,
+    selectorHealth,
+  };
+}
 
 // Origin allowlist: расширение должно отвечать только на сообщения от content-script'ов
 // и из собственных страниц (options/popup). Без проверки любой iframe в x.com мог бы
@@ -782,6 +869,9 @@ const ALLOWED_SENDER_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(x|twitter)\.com\//i;
 function isAllowedSender(sender) {
   // Сообщения из расширения (options/popup) приходят с sender.id === own extension id и без sender.tab.
   if (sender?.id && sender.id === chrome.runtime.id && !sender.tab) return true;
+  // Те же страницы, открытые вкладкой (chrome-extension://<id>/options.html). У content
+  // script'ов sender.url — адрес страницы X, так что сюда они не попадают.
+  if (sender?.id === chrome.runtime.id && String(sender.url || '').startsWith(`chrome-extension://${chrome.runtime.id}/`)) return true;
   const url = sender?.tab?.url || sender?.url || '';
   return ALLOWED_SENDER_ORIGINS.test(url);
 }

@@ -58,6 +58,8 @@ After every file change in the extension, click the reload icon on the TweAI car
 
 The fixtures mimic X's markup only as far as `selectors.js` needs it — they catch regressions in *our* code, not X redesigns (use the health check for those). When you change behaviour, add or update a test; CI runs them on every PR.
 
+`npm run test:e2e` is the selector canary (Playwright, Chromium only; first run `npx playwright install chromium`). It builds `dist/`, loads it as an unpacked extension in headless Chromium and serves saved X pages from `tests/fixtures/x/` (timeline with a quote post, status thread, profile, DM) for `https://x.com/*`; AI providers are stubbed, everything else is blocked. Each page is checked as is (selectors resolve at level 1), with `data-testid` stripped (level 2) and with `data-testid` + `lang` stripped (level 3). `HEADED=1 npm run test:e2e` shows the browser. When X changes its markup, update the snapshots together with `selectors.js`. See [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#selector-canary) for the nightly live run.
+
 Since CI may not run (Actions can be unavailable on the account), run `npm run check` (lint + format + test) locally before pushing.
 
 ## DOM selectors

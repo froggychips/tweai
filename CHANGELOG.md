@@ -2,6 +2,21 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Options → Diagnostics → **Export report for an issue**: copies to the clipboard and downloads a report (version, browser, locale, settings storage, provider names, last health check, selector statistics) — without API keys, MCP token/URL, page URLs or post text. New bug report issue template asks for it
+- Health check: the X DOM probe also counts posts resolved by level-1 selectors; the last result is kept for the report
+
+### Fixed
+- Selector fallbacks: level-3 tweet text took the first block under the post even when it was empty (avatar column), so posts lost their buttons once `data-testid` and `lang` were gone
+- Reply composer: `data-testid="tweetTextarea_0"` on the text box itself now counts as level 1 (previously only a text box nested inside it)
+- Options page opened as a tab (`chrome-extension://…/options.html`) got `sender_not_allowed` from the background, so health check and other diagnostics didn't work there
+
+### Tooling
+- Selector canary: `npm run test:e2e` (Playwright, Chromium) loads the built extension headless on saved X pages (timeline with a quote post, status thread, profile, DM) as is, without `data-testid` and without `data-testid` + `lang`, and checks that buttons attach and selectors resolve at level 1 / 2 / 3. AI providers are stubbed, no network
+- `.github/workflows/canary.yml`: runs it on PRs touching selectors and nightly; an optional nightly live run on real x.com (throwaway account via the `X_STORAGE_STATE` secret) opens a `selectors-broken` issue when the level-1 hit rate drops. Setup in `docs/TROUBLESHOOTING.md`
+
 ## [1.11.0] - 2026-12-04
 
 ### Added

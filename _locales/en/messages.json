@@ -113,6 +113,11 @@
 
   "section_diag_title": { "message": "🩺 Diagnostics" },
   "btn_run_health": { "message": "Run health check" },
+  "btn_export_report": { "message": "Export report for an issue" },
+  "diag_export_hint": { "message": "Copies a report to the clipboard and downloads it. Contains versions, provider names, the last health check and selector statistics. No API keys, tokens, URLs or tweet text." },
+  "msg_report_copied": { "message": "Report copied to the clipboard and downloaded — paste it into the issue." },
+  "msg_report_downloaded": { "message": "Report downloaded — attach or paste it into the issue." },
+  "msg_report_failed": { "message": "Could not build the report." },
 
   "onboarding_aria": { "message": "TweAI setup" },
   "ob_provider_h": { "message": "Choose your AI provider" },
