@@ -93,7 +93,7 @@ _Coming soon. The extension is currently in beta — install from source above._
 
 | Permission | What it's actually for |
 |---|---|
-| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. Settings sync through your Google account by default; Options → **Where settings are stored** keeps them on this device only. |
+| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. API keys stay on this device (`chrome.storage.local`) unless you opt in to *Sync API keys across my Chrome profiles*; other settings sync through your Google account by default, and Options → **Where settings are stored** keeps them on this device only. |
 | `scripting`, `activeTab` | Inject the in-page UI; the health check reads X's DOM on your open x.com tab. |
 | `tabs` | Find your open x.com tab for the health check; open the options page. |
 | `webNavigation` | Detect SPA navigation on x.com so the UI survives client-side routing. |

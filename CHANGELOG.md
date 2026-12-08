@@ -22,6 +22,10 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - Unit tests for `selectors.js`, the ad blocker, the profile scraper and the options page (39 new, 68 total); `loadScripts()` helper in `tests/helpers/dom.mjs`
 - `npm run check` passes: files not yet formatted are listed in `.prettierignore` until they get their own formatting PR
 - CONTRIBUTING: code comments are in English from now on
+### Changed
+- API keys and tokens (`SECRET_PREF_KEYS`) are no longer synced by default: they always live in `chrome.storage.local`. New opt-in Options → **Where settings are stored** → *Sync API keys across my Chrome profiles*. Existing users whose keys were in Chrome sync get them copied to local with the opt-in turned on (nothing is deleted from other devices) and a one-time notice. See `docs/adr/0001-secrets-storage.md`
+- Custom personas / per-account rules larger than Chrome's 8 KB sync item limit are kept in local storage instead of failing to save
+- Options reads and writes settings through the background, so sync quota errors (per item, total, write rate) show a readable message (en + ru), also when adding personas and per-account rules
 
 ## [1.11.0] - 2026-12-04
 

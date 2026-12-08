@@ -180,3 +180,117 @@ test('health check: no X tab is a warning, not a failure', async () => {
   assert.equal(x.ok, false);
   assert.equal(x.warn, true);
 });
+
+// === Secrets storage (docs/adr/0001-secrets-storage.md) ===
+
+const options = { id: 'self' };
+const SECRETS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
+
+test('new install: secrets go to local, other settings to sync, opt-in off', async () => {
+  const bg = loadBackground();
+  await bg.fireInstalled('install');
+  const r = await bg.send({ type: 'TTA_PREFS_SET', patch: { apiKey: 'sk-new', mcpToken: 't', fontColor: '#fff' } }, options);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(bg.local.apiKey, 'sk-new');
+  assert.equal(bg.local.mcpToken, 't');
+  for (const k of SECRETS) assert.ok(!(k in bg.sync), k + ' must not be in sync');
+  assert.equal(bg.sync.fontColor, '#fff');
+  assert.equal(bg.local.syncSecrets, false);
+  const st = await bg.send({ type: 'TTA_STORAGE_STATUS' }, options);
+  assert.equal(st.syncSecrets, false);
+  assert.equal(st.notice, false);
+  assert.equal((await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs.apiKey, 'sk-new');
+});
+
+test('opt-in routes secrets to sync too; opting out removes them from sync', async () => {
+  const bg = loadBackground({ local: { syncSecrets: false, apiKey: 'sk-1' } });
+  await bg.send({ type: 'TTA_STORAGE_MODE', syncSecrets: true }, options);
+  assert.equal(bg.sync.apiKey, 'sk-1', 'existing key mirrored to sync');
+  await bg.send({ type: 'TTA_PREFS_SET', patch: { grokApiKey: 'xai' } }, options);
+  assert.equal(bg.sync.grokApiKey, 'xai');
+  assert.equal(bg.local.grokApiKey, 'xai');
+  const st = await bg.send({ type: 'TTA_STORAGE_MODE', syncSecrets: false }, options);
+  assert.equal(st.syncSecrets, false);
+  assert.ok(!('apiKey' in bg.sync) && !('grokApiKey' in bg.sync));
+  assert.equal(bg.local.apiKey, 'sk-1');
+  assert.equal((await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs.grokApiKey, 'xai');
+});
+
+test('migration on update: synced secrets copied to local, opt-in on, notice shown, sync untouched', async () => {
+  const bg = loadBackground({ sync: { apiKey: 'sk-old', mcpToken: 'tok', replyModel: 'gpt-6.2-sol' } });
+  await bg.fireInstalled('update');
+  assert.equal(bg.local.apiKey, 'sk-old');
+  assert.equal(bg.local.mcpToken, 'tok');
+  assert.equal(bg.local.syncSecrets, true);
+  assert.equal(bg.sync.apiKey, 'sk-old', 'other devices keep their synced keys');
+  const st = await bg.send({ type: 'TTA_STORAGE_STATUS' }, options);
+  assert.deepEqual([st.syncSecrets, st.notice], [true, true]);
+  await bg.send({ type: 'TTA_STORAGE_NOTICE_SEEN' }, options);
+  assert.equal((await bg.send({ type: 'TTA_STORAGE_STATUS' }, options)).notice, false);
+  // Ключ, поменянный на другом устройстве, по-прежнему приходит через sync.
+  bg.sync.apiKey = 'sk-from-laptop';
+  assert.equal((await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs.apiKey, 'sk-from-laptop');
+});
+
+test('migration also runs lazily on first getPrefs (flag unset)', async () => {
+  const bg = loadBackground({ sync: { geminiApiKey: 'AIza' } });
+  const r = await bg.send({ type: 'TTA_GET_PREFS' }, options);
+  assert.equal(r.prefs.geminiApiKey, 'AIza');
+  assert.equal(bg.local.geminiApiKey, 'AIza');
+  assert.equal(bg.local.syncSecrets, true);
+});
+
+test('custom personas over 8 KB are saved and read back', async () => {
+  const bg = loadBackground();
+  const big = Array.from({ length: 12 }, (_, i) => ({ id: 'custom_' + i, label: 'P' + i, prompt: 'Отвечай как персона. '.repeat(40) }));
+  assert.ok(JSON.stringify(big).length > 8192);
+  const ap = { '@a': { persona: 'custom_1' } };
+  const r = await bg.send({ type: 'TTA_PREFS_SET', patch: { customPersonas: big, accountPreferences: ap } }, options);
+  assert.equal(r.ok, true, r.error);
+  const prefs = (await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs;
+  assert.deepEqual(prefs.customPersonas, big);
+  assert.deepEqual(prefs.accountPreferences, ap);
+  assert.ok('customPersonas' in bg.local && 'accountPreferences' in bg.sync);
+  const list = await bg.send({ type: 'TTA_LIST_PERSONAS' }, options);
+  assert.ok(list.personas.some(p => p.id === 'custom_11'));
+  // Снова влезает в sync — копия из local убирается.
+  await bg.send({ type: 'TTA_PREFS_SET', patch: { customPersonas: big.slice(0, 1) } }, options);
+  assert.ok(!('customPersonas' in bg.local));
+  assert.deepEqual((await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs.customPersonas, big.slice(0, 1));
+});
+
+test('sync quota errors are returned to the options page, not swallowed', async () => {
+  const bg = loadBackground({ sync: { filler: 'x'.repeat(102380) } });
+  const r = await bg.send({ type: 'TTA_PREFS_SET', patch: { fontFamily: 'Inter, sans-serif' } }, options);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /QUOTA_BYTES/);
+  assert.ok(!('fontFamily' in bg.local));
+});
+
+test('switching settings to local moves everything off sync and back', async () => {
+  const bg = loadBackground({ sync: { apiKey: 'sk', fontColor: '#abc' } });
+  await bg.send({ type: 'TTA_STORAGE_MODE', syncSettings: false }, options);
+  assert.deepEqual(Object.keys(bg.sync), []);
+  assert.equal(bg.local.fontColor, '#abc');
+  assert.equal(bg.local.apiKey, 'sk');
+  await bg.send({ type: 'TTA_STORAGE_MODE', syncSettings: true }, options);
+  assert.equal(bg.sync.fontColor, '#abc');
+  assert.ok(!('fontColor' in bg.local));
+  assert.equal(bg.sync.apiKey, 'sk', 'migrated opt-in still on');
+});
+
+test('content scripts can neither read keys nor use the options storage API', async () => {
+  const bg = loadBackground({ local: { syncSecrets: false, apiKey: 'sk-local', mcpToken: 'm' } });
+  const tab = { id: 'self', tab: { url: 'https://x.com/home' }, url: 'https://x.com/home' };
+  const r = await bg.send({ type: 'TTA_GET_PREFS' }, tab);
+  for (const k of SECRETS) assert.ok(!(k in r.prefs), k);
+  for (const type of ['TTA_PREFS_GET', 'TTA_PREFS_SET', 'TTA_STORAGE_STATUS', 'TTA_STORAGE_MODE', 'TTA_STORAGE_NOTICE_SEEN']) {
+    const res = await bg.send({ type, patch: { apiKey: 'evil' }, syncSecrets: true }, tab);
+    assert.equal(res.ok, false, type);
+  }
+  assert.equal(bg.local.apiKey, 'sk-local');
+  assert.equal(bg.local.syncSecrets, false);
+  // options.html, открытая вкладкой, — страница расширения.
+  const optTab = { id: 'self', tab: { id: 3 }, url: 'chrome-extension://self/options.html' };
+  assert.equal((await bg.send({ type: 'TTA_GET_PREFS' }, optTab)).prefs.apiKey, 'sk-local');
+});

@@ -33,7 +33,7 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 
 ### Service worker (`background.js`)
 
-- **Settings store** (`baseDefaults`, `getPrefs` / `setPrefs`). Settings live in `chrome.storage.sync` by default or in `chrome.storage.local` when `chrome.storage.local.settingsArea === 'local'` (a per-device flag set from Options). Default model ids live in `DEFAULT_MODELS`.
+- **Settings store** (`baseDefaults`, `getPrefs` / `setPrefs`, `setStorageMode`). Each key is routed to its area: secrets (`SECRET_PREF_KEYS`) always go to `chrome.storage.local` and are mirrored to sync only with the `syncSecrets` opt-in; other settings live in `chrome.storage.sync` by default or in `chrome.storage.local` when `chrome.storage.local.settingsArea === 'local'`; `customPersonas` / `accountPreferences` over the 8 KB sync item limit overflow to local. `migrateSecretsStorage` runs once (on install/update and lazily from `getPrefs`). See [ADR 0001](adr/0001-secrets-storage.md). Default model ids live in `DEFAULT_MODELS`.
 - **Model migration** — on `runtime.onInstalled` with `reason: 'update'`, stored model ids listed in `RETIRED_MODELS` (shut down by the provider) are replaced with the documented successor. Custom model ids are left alone.
 - **Persona prompts** (`PERSONAS` constant, 8 built-in + `customPersonas` from settings).
 - **Provider registry** — `PROVIDERS = { openai, grok, deepseek, gemini }`. Each entry has `keyField`, `label`, `buildRequest`, `parseResponse`. OpenAI, Grok and DeepSeek share the chat-completions wire format and are built by `openAICompatible(url, keyField, label)`; Gemini has its own `generateContent` mapping. The dispatcher `callAI(provider, model, messages, temperature)` picks the entry by name; `modelFor(provider, feature, prefs)` picks the model (OpenAI has one per feature: translate / explain / reply; the others one per provider).
@@ -43,7 +43,7 @@ A bird's-eye view of how TweAI's moving parts fit together. The goal here is to 
 - **Token budgeting** (`checkBudget` / `addUsage`) — daily quota stored under `usage:YYYY-MM-DD` (user's local date) in `chrome.storage.local`.
 - **MCP client** — `mcpFetch` with 5-min in-memory cache; `mcpGetProfile`, `mcpGetRecentTweets`.
 - **SW keep-alive** — `chrome.alarms` registered while `inflightCount > 0`; `chrome.storage.session.tta_inflight_requests` tracks pending calls for restart visibility.
-- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_DETECT_LANGUAGE`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_GET_USAGE` / `TTA_RESET_USAGE`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_OPEN_SETTINGS`, `TTA_MCP_*`. Each handler is `async (msg, sender) => result`; the listener validates `sender` origin before dispatch. `TTA_GET_PREFS` strips API keys and the MCP token (`SECRET_PREF_KEYS`) when the sender is a tab.
+- **Message handlers** (`handlers` object) — `TTA_GET_PREFS`, `TTA_DETECT_LANGUAGE`, `TTA_TRANSLATE_TWEET`, `TTA_EXPLAIN`, `TTA_GENERATE_REPLY`, `TTA_LIST_PERSONAS`, `TTA_GET_USAGE` / `TTA_RESET_USAGE`, `TTA_TEST_KEY`, `TTA_HEALTH_CHECK`, `TTA_OPEN_SETTINGS`, `TTA_MCP_*`. Each handler is `async (msg, sender) => result`; the listener validates `sender` origin before dispatch. `TTA_GET_PREFS` strips API keys and the MCP token (`SECRET_PREF_KEYS`) unless the sender is an extension page. `TTA_PREFS_GET` / `TTA_PREFS_SET` / `TTA_STORAGE_STATUS` / `TTA_STORAGE_MODE` / `TTA_STORAGE_NOTICE_SEEN` serve the options page only.
 - **Health check** — key + reachability only for providers selected in settings (plus reachability for any other configured key); X DOM probe runs on the active tab if it's X, otherwise on the most recently used open x.com tab; no X tab → warning, not failure.
 
 ### Content script (`content_script.js`)
@@ -72,7 +72,7 @@ Every call records success level into a local ring buffer, persisted to `chrome.
 
 ### Options page (`options.html` + `options.js`)
 
-Single page, no modules. Reads/writes `chrome.storage.sync` via `storageGet` / `storageSet`. Key fields auto-test via `TTA_TEST_KEY` (`wireAutoTest`); for providers in `OPTIONAL_PROVIDER_ORIGINS` (DeepSeek) the first keystroke calls `chrome.permissions.request`. `setModelSelect()` keeps a saved model id that isn't in the dropdown instead of overwriting it. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
+Single page, no modules. Reads/writes settings via `storageGet` / `storageSet`, which call the background (`TTA_PREFS_GET` / `TTA_PREFS_SET`) so that routing to sync/local lives in one place; sync quota errors are shown as readable text. Key fields auto-test via `TTA_TEST_KEY` (`wireAutoTest`); for providers in `OPTIONAL_PROVIDER_ORIGINS` (DeepSeek) the first keystroke calls `chrome.permissions.request`. `setModelSelect()` keeps a saved model id that isn't in the dropdown instead of overwriting it. UI text comes from `_locales/<lang>/messages.json` via `data-i18n*` attributes and `applyI18n()` on `DOMContentLoaded`.
 
 Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` is unset.
 
@@ -99,7 +99,9 @@ The MCP server is excluded from the Chrome Web Store package — users who want 
 
 | Where | What |
 |---|---|
-| `chrome.storage.sync` (default) or `chrome.storage.local` | User settings: API keys, models, providers per task, persona, reply tone (`replyStyle`), custom personas, language, budget, MCP URL + token. Flag `settingsArea` (always in local) says which |
+| `chrome.storage.local` (always) + `chrome.storage.sync` (only with opt-in `syncSecrets`) | Secrets: every key in `SECRET_PREF_KEYS` (provider API keys, MCP token). With the opt-in, a sync value wins over local so key changes propagate between devices |
+| `chrome.storage.sync` (default) or `chrome.storage.local` | Other user settings: models, providers per task, persona, reply tone (`replyStyle`), custom personas, per-account rules, language, budget, MCP URL. Flag `settingsArea` (always in local) says which. `customPersonas` / `accountPreferences` larger than 8 KB are kept in local even in sync mode |
+| `chrome.storage.local` (flags) | `settingsArea`, `syncSecrets` (unset = migration pending), `secretsStorageNotice` (one-time options notice) |
 | `chrome.storage.local` | Translation cache (`tta:tr:*`, max 2000), token usage per day (`usage:YYYY-MM-DD`), profile cache, ad-blocker stats, dev-logger toggle, selector-health ring buffer |
 | `chrome.storage.session` | In-flight request tracker (cleared on SW restart) |
 | In-memory (SW) | MCP response cache (5 min TTL), inflight counter |
