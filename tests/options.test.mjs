@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './helpers/dom.mjs';
+import { loadBackground } from './helpers/background.mjs';
 
 const HTML = fs.readFileSync(new URL('../options.html', import.meta.url), 'utf8');
 const EN = JSON.parse(
@@ -11,15 +12,20 @@ const EN = JSON.parse(
 );
 
 async function openOptions(opts = {}) {
+  // Options reads and writes settings through background messages (TTA_PREFS_*),
+  // so the page talks to the real background.js with the same storage.
+  const bg = loadBackground({ sync: opts.sync, local: opts.local });
+  const sender = { id: 'self', url: 'chrome-extension://self/options.html' };
   // jsdom fires DOMContentLoaded after this synchronous eval, like a real page load.
   const env = loadScripts(['options.js'], {
     html: HTML,
     url: 'chrome-extension://self/options.html',
+    onMessage: msg => bg.send(msg, sender),
     ...opts,
   });
   await env.tick(30);
   const $ = id => env.document.getElementById(id);
-  return { ...env, $ };
+  return { ...env, sync: bg.sync, local: bg.local, $ };
 }
 
 test('applyI18n fills data-i18n text, placeholders, aria-labels and <html lang>', async () => {
@@ -73,7 +79,7 @@ test('onboarding wizard shows on first run and not after it was completed', asyn
   env.close();
 });
 
-test('Save writes the settings fields to chrome.storage.sync', async () => {
+test('Save writes settings to sync and API keys to local (secrets never sync by default)', async () => {
   const env = await openOptions({ sync: { onboardingDone: true } });
   env.$('apiKey').value = '  sk-test  ';
   env.$('dailyTokenBudget').value = '-5';
@@ -107,8 +113,13 @@ test('Save writes the settings fields to chrome.storage.sync', async () => {
     'mcpUrl',
     'mcpToken',
   ];
-  for (const key of expected) assert.ok(key in env.sync, `saved ${key}`);
-  assert.equal(env.sync.apiKey, 'sk-test');
+  const SECRETS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
+  for (const key of expected) {
+    const area = SECRETS.includes(key) ? env.local : env.sync;
+    assert.ok(key in area, `saved ${key}`);
+  }
+  for (const key of SECRETS) assert.equal(key in env.sync, false, `${key} not in sync`);
+  assert.equal(env.local.apiKey, 'sk-test');
   assert.equal(env.sync.dailyTokenBudget, 0);
   assert.equal(env.sync.mcpUrl, 'http://127.0.0.1:3000');
   assert.equal(env.sync.persona, 'default');
