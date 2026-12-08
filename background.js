@@ -277,6 +277,9 @@ const baseDefaults = {
   // Token budget
   dailyTokenBudget: 0,
 
+  // Сколько вариантов ответа генерировать за раз (1–3); каждый — отдельный вызов ИИ.
+  replyVariants: 1,
+
   // MCP gateway
   mcpUrl: '',
   mcpToken: '',
@@ -318,8 +321,17 @@ async function getUsage() {
   );
 }
 
-async function addUsage(usage) {
-  if (!usage) return;
+// Запись — read-modify-write, поэтому параллельные вызовы (несколько вариантов ответа)
+// выстраиваются в очередь, иначе часть usage терялась бы.
+let usageQueue = Promise.resolve();
+function addUsage(usage) {
+  if (!usage) return Promise.resolve();
+  const run = usageQueue.then(() => addUsageNow(usage));
+  usageQueue = run.catch(() => {});
+  return run;
+}
+
+async function addUsageNow(usage) {
   const k = todayKey();
   const cur = await getUsage();
   const next = {
@@ -346,11 +358,15 @@ const isReasoningModel = m => /^o[0-9]/i.test(m) || /^gpt-([5-9]|\d{2})/i.test(m
 // Унифицированный fetch для AI-провайдеров: timeout через AbortController +
 // retry с экспоненциальным backoff на 429 / 5xx. Все три провайдера ходят
 // через эту обёртку — раньше каждый имел свой голый fetch без retry/timeout.
-async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, label = 'AI' } = {}) {
+// raw: true — вернуть сам Response (для стриминга тела); signal — внешняя отмена
+// (порт закрыт): прерывает и fetch, и последующее чтение тела, без ретраев.
+async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, label = 'AI', raw = false, signal } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    if (signal?.aborted) throw new Error(`${label}: aborted`);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    signal?.addEventListener('abort', () => ctrl.abort(), { once: true });
     try {
       const r = await fetch(url, {
         method: 'POST',
@@ -358,7 +374,7 @@ async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, lab
         body: JSON.stringify(body),
         signal: ctrl.signal,
       });
-      if (r.ok) return r.json();
+      if (r.ok) return raw ? r : r.json();
       // 429 (rate limit) и 5xx — ретраим; всё остальное — сразу throw.
       const retriable = r.status === 429 || (r.status >= 500 && r.status < 600);
       const txt = await r.text().catch(() => '');
@@ -370,7 +386,7 @@ async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, lab
     } catch (e) {
       // AbortError (timeout) и сетевые ошибки ретраим.
       lastErr = e;
-      if (e?.noRetry || attempt === retries) throw lastErr;
+      if (e?.noRetry || signal?.aborted || attempt === retries) throw lastErr;
     } finally {
       clearTimeout(timer);
     }
@@ -385,22 +401,35 @@ async function aiFetch(url, headers, body, { retries = 2, timeoutMs = 30000, lab
 // OpenAI и Grok используют один и тот же wire-format (chat-completions),
 // gemini — свой. Конфиг провайдеров изолирует различия.
 // Провайдеры с OpenAI-совместимым chat-completions отличаются только URL и ключом.
+//
+// Стриминг (необязательный хук провайдера):
+//   buildRequest(apiKey, model, messages, temperature, { stream: true }) — запрос с SSE-ответом;
+//   parseStreamEvent(data) → { delta?, usage?, done? } | null — разбор одного поля `data:`.
+// Провайдер без parseStreamEvent стримится одним куском через обычный callAI.
 const openAICompatible = (url, keyField, label) => ({
   keyField,
   label,
-  buildRequest: (apiKey, model, messages, temperature) => ({
+  buildRequest: (apiKey, model, messages, temperature, { stream = false } = {}) => ({
     url,
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
     body: {
       model,
       messages,
       ...(isReasoningModel(model) || typeof temperature !== 'number' ? {} : { temperature }),
+      // include_usage: последнее событие несёт usage — без него стриминг не учитывался бы в бюджете.
+      ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     },
   }),
   parseResponse: j => ({
     text: (j.choices?.[0]?.message?.content || '').trim(),
     usage: j.usage,
   }),
+  parseStreamEvent: data => {
+    if (data === '[DONE]') return { done: true };
+    const j = JSON.parse(data);
+    if (j.error) throw new Error(`${label} stream error: ${j.error.message || JSON.stringify(j.error)}`);
+    return { delta: j.choices?.[0]?.delta?.content || '', usage: j.usage || undefined };
+  },
 });
 
 const PROVIDERS = {
@@ -410,7 +439,7 @@ const PROVIDERS = {
   gemini: {
     keyField: 'geminiApiKey',
     label: 'Gemini',
-    buildRequest: (apiKey, model, messages, temperature) => {
+    buildRequest: (apiKey, model, messages, temperature, { stream = false } = {}) => {
       const systemParts = messages.filter(m => m.role === 'system').map(m => ({ text: m.content }));
       const convoMsgs   = messages.filter(m => m.role !== 'system');
       const body = {
@@ -422,7 +451,9 @@ const PROVIDERS = {
       };
       if (systemParts.length) body.systemInstruction = { parts: systemParts };
       return {
-        url: `${GEMINI_BASE}/${model}:generateContent`,
+        url: stream
+          ? `${GEMINI_BASE}/${model}:streamGenerateContent?alt=sse`
+          : `${GEMINI_BASE}/${model}:generateContent`,
         // x-goog-api-key вместо ?key=… — ключ не попадает в URL/логи.
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body,
@@ -432,6 +463,17 @@ const PROVIDERS = {
       text: (j.candidates?.[0]?.content?.parts?.[0]?.text || '').trim(),
       usage: j.usageMetadata,
     }),
+    // usageMetadata в каждом чанке накопительный — берётся последний. Части с thought: true
+    // (рассуждения thinking-моделей) в ответ не попадают.
+    parseStreamEvent: data => {
+      const j = JSON.parse(data);
+      if (j.error) throw new Error(`Gemini stream error: ${j.error.message || JSON.stringify(j.error)}`);
+      const parts = j.candidates?.[0]?.content?.parts || [];
+      return {
+        delta: parts.filter(p => !p.thought).map(p => p.text || '').join(''),
+        usage: j.usageMetadata || undefined,
+      };
+    },
   },
 };
 
@@ -474,6 +516,139 @@ async function callAI(provider, model, messages, temperature) {
     const { text, usage } = cfg.parseResponse(j);
     if (usage) await addUsage(usage);
     return text;
+  });
+}
+
+// === Streaming ==============================================================
+
+// Построчный SSE-парсер: чанки приходят с произвольными границами (посреди строки,
+// между \r и \n). onData получает значение поля `data:` (многострочные data
+// склеиваются через \n) на каждой пустой строке-разделителе событий.
+function createSseParser(onData) {
+  let buf = '';
+  let data = [];
+  const line = l => {
+    if (l === '') {
+      if (data.length) { const d = data.join('\n'); data = []; onData(d); }
+      return;
+    }
+    if (l[0] === ':') return; // комментарий / keep-alive
+    const i = l.indexOf(':');
+    const field = i === -1 ? l : l.slice(0, i);
+    let value = i === -1 ? '' : l.slice(i + 1);
+    if (value[0] === ' ') value = value.slice(1);
+    if (field === 'data') data.push(value);
+  };
+  return {
+    push(chunk) {
+      buf += chunk;
+      let m;
+      // Одиночный \r в конце буфера может оказаться первой половиной \r\n — ждём следующий чанк.
+      while ((m = /\r\n|\n|\r(?!$)/.exec(buf))) {
+        const l = buf.slice(0, m.index);
+        buf = buf.slice(m.index + m[0].length);
+        line(l);
+      }
+    },
+    // Конец потока: дочитываем хвост без перевода строки и отдаём незакрытое событие.
+    flush() {
+      if (buf) { line(buf.replace(/\r$/, '')); buf = ''; }
+      line('');
+    },
+  };
+}
+
+async function readSse(body, onData) {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  const parser = createSseParser(onData);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      // stream: true — многобайтный UTF-8 символ может быть разрезан между чанками.
+      parser.push(dec.decode(value, { stream: true }));
+    }
+    parser.push(dec.decode());
+    parser.flush();
+  } catch (e) {
+    // Ошибка разбора события — закрываем соединение, а не дочитываем его впустую.
+    reader.cancel().catch(() => {});
+    throw e;
+  }
+}
+
+// Стриминговый вариант callAI: onDelta получает куски текста по мере генерации,
+// возвращается итоговый текст. signal — отмена (пользователь нажал «Стоп» / закрыл вкладку).
+// Нет хука у провайдера или 400/404 на стриминговый запрос → обычный callAI
+// (там temperature-retry и понятная ошибка про модель) и один кусок.
+const STREAM_IDLE_TIMEOUT_MS = 30000;
+
+async function callAIStream(provider, model, messages, temperature, { onDelta, signal } = {}) {
+  const cfg = PROVIDERS[provider] || PROVIDERS.openai;
+  const oneShot = async () => {
+    const text = await callAI(provider, model, messages, temperature);
+    if (signal?.aborted) throw new Error(`${cfg.label}: aborted`);
+    if (text) onDelta?.(text);
+    return text;
+  };
+  if (typeof cfg.parseStreamEvent !== 'function') return oneShot();
+
+  return withInflightTracking(`${provider}:${model}:stream`, async () => {
+    await checkBudget();
+    const prefs = await getPrefs();
+    const apiKey = prefs[cfg.keyField];
+    if (!apiKey) throw new Error(`Missing ${cfg.label} API key`);
+
+    // Свой контроллер: отмена снаружи + таймаут простоя между чанками
+    // (таймаут aiFetch покрывает только ожидание заголовков ответа).
+    const ctrl = new AbortController();
+    let idleTimer = null;
+    let timedOut = false;
+    const bumpIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { timedOut = true; ctrl.abort(); }, STREAM_IDLE_TIMEOUT_MS);
+    };
+    const onAbort = () => ctrl.abort();
+    if (signal?.aborted) ctrl.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    try {
+      let res;
+      try {
+        const req = cfg.buildRequest(apiKey, model, messages, temperature, { stream: true });
+        res = await aiFetch(req.url, req.headers, req.body, { label: cfg.label, raw: true, signal: ctrl.signal });
+      } catch (e) {
+        if (!ctrl.signal.aborted && /HTTP (400|404)/.test(String(e))) return await oneShot();
+        throw e;
+      }
+      let text = '';
+      let usage;
+      let finished = false;
+      bumpIdle();
+      try {
+        await readSse(res.body, data => {
+          bumpIdle();
+          if (finished) return;
+          const ev = cfg.parseStreamEvent(data);
+          if (!ev) return;
+          if (ev.usage) usage = ev.usage;
+          if (ev.delta) { text += ev.delta; onDelta?.(ev.delta); }
+          if (ev.done) finished = true;
+        });
+      } finally {
+        // Оплаченные токены учитываем и при обрыве — если провайдер успел прислать usage.
+        if (usage) await addUsage(usage);
+      }
+      return text.trim();
+    } catch (e) {
+      if (timedOut) throw new Error(`${cfg.label}: stream timed out`);
+      if (signal?.aborted) throw new Error(`${cfg.label}: aborted`);
+      throw e;
+    } finally {
+      clearTimeout(idleTimer);
+      signal?.removeEventListener('abort', onAbort);
+    }
   });
 }
 
@@ -541,7 +716,7 @@ async function explainTweet(text, targetIso, prefs) {
   return callAI(provider, model, [sys, { role: 'user', content: `<<<TWEET\n${text}\n TWEET>>>` }], 0.2);
 }
 
-async function generateReply({ tweetPayload, style, persona, censorshipOff, deepContext, context, prefs }) {
+async function buildReplyRequest({ tweetPayload, style, persona, censorshipOff, deepContext, context, prefs }) {
   const { type = 'original', text = '', quotedText = null, thread = null } = tweetPayload || {};
   const targetIso = resolveTarget(prefs);
 
@@ -592,7 +767,54 @@ async function generateReply({ tweetPayload, style, persona, censorshipOff, deep
 
   const provider = prefs.replyProvider || 'openai';
   const model = modelFor(provider, 'reply', prefs);
-  return callAI(provider, model, msgs, 0.7);
+  return { provider, model, messages: msgs, temperature: 0.7 };
+}
+
+async function generateReply(args) {
+  const { provider, model, messages, temperature } = await buildReplyRequest(args);
+  return callAI(provider, model, messages, temperature);
+}
+
+// Аргументы generateReply из payload сообщения TTA_GENERATE_REPLY (общие для
+// sendMessage и порта).
+function replyArgs(payload, prefs) {
+  const { tweetPayload, text, style, persona, censorshipOff, deepContext, context } = payload || {};
+  return {
+    // tweetPayload is the new structured form; fall back to legacy plain text
+    tweetPayload: tweetPayload || { type: 'original', text: text || '' },
+    style, persona: persona || prefs.persona || 'default',
+    censorshipOff, deepContext, context, prefs,
+  };
+}
+
+const MAX_REPLY_VARIANTS = 3;
+const clampVariants = n => Math.min(MAX_REPLY_VARIANTS, Math.max(1, parseInt(n, 10) || 1));
+
+// Стриминг ответа по порту. Протокол (background → content):
+//   { type: 'start', variants: N }
+//   { type: 'delta', index, text }   — очередной кусок варианта index
+//   { type: 'done',  index, text }   — итоговый текст варианта
+//   { type: 'error', index?, error } — ошибка варианта (без index — запроса целиком)
+//   { type: 'end' }                  — все варианты завершены
+// N вариантов = N параллельных вызовов, каждый проходит checkBudget и addUsage.
+async function streamReply(msg, post, signal) {
+  try {
+    const prefs = await getPrefs();
+    const n = clampVariants(msg.variants ?? prefs.replyVariants);
+    const { provider, model, messages, temperature } = await buildReplyRequest(replyArgs(msg.payload, prefs));
+    post({ type: 'start', variants: n });
+    await Promise.all(Array.from({ length: n }, (_, index) =>
+      callAIStream(provider, model, messages, temperature, {
+        signal,
+        onDelta: text => post({ type: 'delta', index, text }),
+      }).then(
+        text => post({ type: 'done', index, text }),
+        e => post({ type: 'error', index, error: String(e) }),
+      )));
+  } catch (e) {
+    post({ type: 'error', error: String(e) });
+  }
+  post({ type: 'end' });
 }
 
 async function resolvePersonaPrompt(personaId, customPersonas) {
@@ -646,16 +868,10 @@ const handlers = {
     return { ok: true, text };
   },
 
+  // Нестриминговый путь (одним ответом). UI на x.com ходит через порт tta-stream (onConnect ниже).
   TTA_GENERATE_REPLY: async msg => {
     const prefs = await getPrefs();
-    const { tweetPayload, text, style, persona, censorshipOff, deepContext, context } = msg.payload;
-    // tweetPayload is the new structured form; fall back to legacy plain text
-    const payload = tweetPayload || { type: 'original', text: text || '' };
-    const reply = await generateReply({
-      tweetPayload: payload,
-      style, persona: persona || prefs.persona || 'default',
-      censorshipOff, deepContext, context, prefs,
-    });
+    const reply = await generateReply(replyArgs(msg.payload, prefs));
     return { ok: true, text: reply };
   },
 
@@ -795,4 +1011,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!handler) return false;
   handler(msg, sender).then(sendResponse).catch(e => sendResponse({ ok: false, error: String(e) }));
   return true;
+});
+
+// Долгоживущий порт для стриминга ответа. Один запрос на порт; закрытие порта
+// (кнопка «Стоп», уход со страницы) отменяет все вызовы к провайдеру.
+const STREAM_PORT_NAME = 'tta-stream';
+chrome.runtime.onConnect?.addListener(port => {
+  if (port.name !== STREAM_PORT_NAME) return;
+  if (!isAllowedSender(port.sender)) {
+    try { port.postMessage({ type: 'error', error: 'sender_not_allowed' }); } catch {}
+    port.disconnect();
+    return;
+  }
+  const ctrl = new AbortController();
+  let open = true;
+  let started = false;
+  port.onDisconnect.addListener(() => { open = false; ctrl.abort(); });
+  const post = m => {
+    if (!open) return;
+    try { port.postMessage(m); } catch { open = false; }
+  };
+  port.onMessage.addListener(msg => {
+    if (started) return;
+    started = true;
+    if (msg?.type !== 'TTA_GENERATE_REPLY') {
+      post({ type: 'error', error: 'unknown_type' });
+      post({ type: 'end' });
+      return;
+    }
+    streamReply(msg, post, ctrl.signal);
+  });
 });

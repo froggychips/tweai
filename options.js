@@ -130,6 +130,8 @@ const baseDefaults = {
   accountPreferences: {},
   // Token budget
   dailyTokenBudget: 0,
+  // Reply drafts per click (1–3)
+  replyVariants: 1,
   // MCP
   mcpUrl: '',
   mcpToken: '',
@@ -217,6 +219,7 @@ async function load() {
   $('bgStyle').value = prefs.bgStyle || 'transparent';
   // Other
   $('dailyTokenBudget').value = prefs.dailyTokenBudget || 0;
+  $('replyVariants').value = String(Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)));
   $('mcpUrl').value = prefs.mcpUrl || '';
   $('mcpToken').value = prefs.mcpToken || '';
 
@@ -475,6 +478,7 @@ async function saveFields() {
     // Personas / budget
     persona: $('persona').value,
     dailyTokenBudget: Math.max(0, parseInt($('dailyTokenBudget').value, 10) || 0),
+    replyVariants: Math.min(3, Math.max(1, parseInt($('replyVariants').value, 10) || 1)),
     // MCP
     mcpUrl: $('mcpUrl').value.trim(),
     mcpToken: $('mcpToken').value.trim(),
