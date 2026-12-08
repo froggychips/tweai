@@ -62,6 +62,7 @@ export function loadBackground(opts = {}) {
       onMessage: { addListener: f => { onMessage = f; } },
       onConnect: { addListener: f => { onConnect = f; } },
       openOptionsPage: async () => {},
+      getManifest: () => ({ version: '0.0.0-test' }),
     },
     alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
     i18n: {

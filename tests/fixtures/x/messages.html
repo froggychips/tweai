@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!--
+  Minimal snapshot of a DM conversation (https://x.com/messages/<a>-<b>):
+  message list and the composer (dmComposerTextInput inside the conversation
+  panel labelled "…message"). See home.html for what is kept and why.
+-->
+<html dir="ltr" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Messages / X</title>
+</head>
+<body style="background-color:#000;color:#e7e9ea">
+<div id="react-root">
+<div class="css-175oi2r r-13awgt0 r-12vffkv">
+<header role="banner" class="css-175oi2r">
+  <div class="css-175oi2r">
+    <nav aria-label="Primary navigation" role="navigation" class="css-175oi2r">
+      <a href="/home" aria-label="Home" role="link" data-testid="AppTabBar_Home_Link"><div dir="ltr"><span>Home</span></div></a>
+      <a href="/tweai_canary" aria-label="Profile" role="link" data-testid="AppTabBar_Profile_Link"><div dir="ltr"><span>Profile</span></div></a>
+    </nav>
+    <button aria-label="Account menu" role="button" type="button" data-testid="SideNav_AccountSwitcher_Button">
+      <div><div dir="ltr"><span>TweAI Canary</span></div><div dir="ltr"><span>@tweai_canary</span></div></div>
+    </button>
+  </div>
+</header>
+<main role="main" class="css-175oi2r">
+<div class="css-175oi2r">
+  <section aria-label="Section details" role="region" data-testid="DmActivityContainer">
+    <div data-testid="DmActivityViewport">
+      <div data-testid="DmScrollerContainer">
+        <div data-testid="messageEntry"><div dir="auto"><span>hey, does the reply helper work in DMs?</span></div></div>
+        <div data-testid="messageEntry"><div dir="auto"><span>trying it now</span></div></div>
+      </div>
+    </div>
+    <aside aria-label="Start a new message" role="complementary" class="css-175oi2r">
+      <div class="css-175oi2r">
+        <div class="css-175oi2r r-composer">
+          <div class="DraftEditor-root">
+            <div class="public-DraftEditor-content" contenteditable="true" role="textbox" aria-label="Text message" aria-multiline="true" data-testid="dmComposerTextInput" tabindex="0"><div data-contents="true"><div data-block="true"><div class="public-DraftStyleDefault-block"><span><br data-text="true"></span></div></div></div></div>
+          </div>
+        </div>
+        <button aria-label="Send" role="button" type="button" data-testid="dmComposerSendButton" disabled></button>
+      </div>
+    </aside>
+  </section>
+</div>
+</main>
+</div>
+</div>
+</body>
+</html>

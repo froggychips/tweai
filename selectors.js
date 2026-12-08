@@ -72,8 +72,8 @@
         .join('\n')
         .trim();
     }
-    // Уровень 3: первый осмысленный текстовый блок
-    const fallback = $(article, 'article > div > div > div');
+    // First block with text: X puts the empty avatar column / socialContext first.
+    const fallback = $$(article, 'article > div > div > div').find(n => n.innerText?.trim());
     if (fallback?.innerText) {
       record('tweetText', 'l3');
       return fallback.innerText.trim();
@@ -142,7 +142,12 @@
   // Reply composer box внутри статьи или глобально.
   function findComposeBox(root) {
     const r = root || document;
-    let el = $(r, '[data-testid="tweetTextarea_0"] div[role="textbox"]');
+    // X puts the testid on the contenteditable itself (role="textbox"); older markup
+    // has the textbox inside a wrapper with the testid. Both count as level 1.
+    let el = $(
+      r,
+      '[data-testid="tweetTextarea_0"][role="textbox"], [data-testid="tweetTextarea_0"] div[role="textbox"]',
+    );
     if (el) {
       record('composeBox', 'l1');
       return el;

@@ -452,6 +452,44 @@ async function runHealth() {
   out.appendChild(ul);
 }
 
+// === Diagnostics report for GitHub issues ===
+
+function diagReportMarkdown(report) {
+  return [
+    '### TweAI diagnostics report',
+    '',
+    '<!-- Options → Diagnostics → Export report. No keys, tokens, URLs or tweet text. -->',
+    '',
+    '```json',
+    JSON.stringify(report, null, 2),
+    '```',
+    '',
+  ].join('\n');
+}
+
+async function exportDiagReport() {
+  const status = $('diagExportStatus');
+  status.textContent = '';
+  const r = await sendMessage({ type: 'TTA_DIAG_REPORT' });
+  if (!r?.ok) {
+    status.textContent = i18n('msg_report_failed') || 'Could not build the report.';
+    return;
+  }
+  const md = diagReportMarkdown(r.report);
+  const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tweai-report-${r.report.generatedAt.slice(0, 10)}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    await navigator.clipboard.writeText(md);
+    status.textContent = i18n('msg_report_copied') || 'Report copied to the clipboard and downloaded — paste it into the issue.';
+  } catch {
+    status.textContent = i18n('msg_report_downloaded') || 'Report downloaded — attach or paste it into the issue.';
+  }
+}
+
 // === Save / reset / test ===
 
 async function save() {
@@ -966,6 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('apAdd').addEventListener('click', addAccountPref);
   $('usageReset').addEventListener('click', resetUsage);
   $('healthRun').addEventListener('click', runHealth);
+  $('diagExport')?.addEventListener('click', exportDiagReport);
 
   // MCP gateway
   $('mcpTest')?.addEventListener('click', async () => {

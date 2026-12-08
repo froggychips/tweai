@@ -6,6 +6,9 @@ tweai-mcp-server
 _locales
 LICENSE
 .git
+test-results
+playwright-report
+tests/fixtures
 
 # Not yet formatted. Formatting them here would conflict with work in flight;
 # remove an entry when the file is formatted (one PR per file, no logic changes).

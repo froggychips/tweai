@@ -115,6 +115,11 @@
 
   "section_diag_title": { "message": "🩺 Диагностика" },
   "btn_run_health": { "message": "Запустить проверку" },
+  "btn_export_report": { "message": "Экспорт отчёта для issue" },
+  "diag_export_hint": { "message": "Копирует отчёт в буфер обмена и скачивает его. В отчёте версии, названия провайдеров, последняя проверка и статистика селекторов. Без API-ключей, токенов, URL и текста твитов." },
+  "msg_report_copied": { "message": "Отчёт скопирован в буфер и скачан — вставьте его в issue." },
+  "msg_report_downloaded": { "message": "Отчёт скачан — приложите или вставьте его в issue." },
+  "msg_report_failed": { "message": "Не удалось собрать отчёт." },
 
   "onboarding_aria": { "message": "Настройка TweAI" },
   "ob_provider_h": { "message": "Выбери AI-провайдер" },
