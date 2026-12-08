@@ -68,6 +68,7 @@
         "https://*.twitter.com/*"
       ],
       "js": [
+        "selectors.js",
         "ad-blocker.js",
         "profile-scraper.js"
       ],
