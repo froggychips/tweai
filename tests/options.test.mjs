@@ -113,7 +113,14 @@ test('Save writes settings to sync and API keys to local (secrets never sync by 
     'mcpUrl',
     'mcpToken',
   ];
-  const SECRETS = ['apiKey', 'grokApiKey', 'geminiApiKey', 'deepseekApiKey', 'googleApiKey', 'mcpToken'];
+  const SECRETS = [
+    'apiKey',
+    'grokApiKey',
+    'geminiApiKey',
+    'deepseekApiKey',
+    'googleApiKey',
+    'mcpToken',
+  ];
   for (const key of expected) {
     const area = SECRETS.includes(key) ? env.local : env.sync;
     assert.ok(key in area, `saved ${key}`);

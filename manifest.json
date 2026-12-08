@@ -4,14 +4,7 @@
   "version": "1.11.0",
   "default_locale": "en",
   "description": "__MSG_extension_description__",
-  "permissions": [
-    "storage",
-    "scripting",
-    "activeTab",
-    "webNavigation",
-    "tabs",
-    "alarms"
-  ],
+  "permissions": ["storage", "scripting", "activeTab", "webNavigation", "tabs", "alarms"],
   "host_permissions": [
     "https://api.openai.com/*",
     "https://x.com/*",
@@ -50,14 +43,8 @@
         "https://x.com/messages/*",
         "https://twitter.com/messages/*"
       ],
-      "js": [
-        "dev-logger.js",
-        "selectors.js",
-        "content_script.js"
-      ],
-      "css": [
-        "styles.css"
-      ],
+      "js": ["dev-logger.js", "selectors.js", "content_script.js"],
+      "css": ["styles.css"],
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_start"
@@ -69,11 +56,7 @@
         "https://twitter.com/*",
         "https://*.twitter.com/*"
       ],
-      "js": [
-        "selectors.js",
-        "ad-blocker.js",
-        "profile-scraper.js"
-      ],
+      "js": ["selectors.js", "ad-blocker.js", "profile-scraper.js"],
       "run_at": "document_idle"
     }
   ],

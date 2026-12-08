@@ -13,10 +13,10 @@
 ## Why I built this
 
 2025. I was in Bangkok, my Thai was bad, and X's auto-translate would either
-break the page or render slang as nonsense. I wanted to read the timeline and
-reply like a human, not like Google Translate having a stroke. So TweAI started
-as a personal translator with persona-aware replies — long before X shipped
-the neural one.
+      break the page or render slang as nonsense. I wanted to read the timeline and
+      reply like a human, not like Google Translate having a stroke. So TweAI started
+      as a personal translator with persona-aware replies — long before X shipped
+      the neural one.
 
 Personas, flirt mode, deep author context, the careful work on prompt-injection
 defence — all of that is here because the original use case was actual human
@@ -64,16 +64,17 @@ _Coming soon. The extension is currently in beta — install from source above._
 1. After loading the extension, open its **Options**. On first run an onboarding wizard asks for a provider, a key and a target language.
 2. Paste a key for at least one provider:
 
-   | Provider | Key looks like | Get one |
-   |---|---|---|
-   | OpenAI | `sk-…` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
-   | Grok (xAI) | `xai-…` | [console.x.ai](https://console.x.ai) |
-   | Gemini | `AIza…` | [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey) |
-   | DeepSeek | `sk-…` | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
-   | Anthropic Claude | `sk-ant-…` | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) |
-   | Custom (OpenAI-compatible) | optional | base URL + model id, e.g. `https://openrouter.ai/api/v1`, `http://localhost:11434/v1` (Ollama), `http://localhost:1234/v1` (LM Studio) |
+   | Provider                   | Key looks like | Get one                                                                                                                                |
+   | -------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+   | OpenAI                     | `sk-…`         | [platform.openai.com/api-keys](https://platform.openai.com/api-keys)                                                                   |
+   | Grok (xAI)                 | `xai-…`        | [console.x.ai](https://console.x.ai)                                                                                                   |
+   | Gemini                     | `AIza…`        | [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)                                                               |
+   | DeepSeek                   | `sk-…`         | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys)                                                               |
+   | Anthropic Claude           | `sk-ant-…`     | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys)                                                         |
+   | Custom (OpenAI-compatible) | optional       | base URL + model id, e.g. `https://openrouter.ai/api/v1`, `http://localhost:11434/v1` (Ollama), `http://localhost:1234/v1` (LM Studio) |
 
    The key is tested automatically as you type (Custom: **Test connection** button). For DeepSeek and Claude, Chrome asks once for permission to reach `api.deepseek.com` / `api.anthropic.com`; for Custom, it asks for the one address you entered. Ollama rejects requests from extensions unless started with `OLLAMA_ORIGINS=chrome-extension://*`; in LM Studio enable CORS in the server settings.
+
 3. Optionally:
    - In **Who does what**, choose a provider per task (translate / explain / reply).
    - Pick models. Defaults: OpenAI `gpt-6-luna` (translate) and `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-flash`, Claude `claude-haiku-5-5`. Click **↻** next to a model list to load the provider's current models (cached locally); a saved model id that isn't listed is kept.
@@ -83,25 +84,25 @@ _Coming soon. The extension is currently in beta — install from source above._
 
 ## Usage
 
-| Trigger | What it does |
-|---|---|
-| Open `x.com` or `twitter.com` | Auto-translates each tweet as it scrolls into view (toggleable in options) |
-| Click **🤖 Explain** under any tweet | Renders a 2–3 bullet AI analysis |
-| Click **AI Reply** with style + persona | Generates a draft reply matching the chosen voice |
-| Toggle **Deep** before AI Reply | Includes the author's recent tweets as context |
-| Click **✍️**, type a prompt, press Enter | Sends a custom prompt to the AI for a tailored draft |
-| Click **Tweet** | Translates the draft into the source tweet's language, opens the native reply box, inserts the text |
+| Trigger                                  | What it does                                                                                        |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Open `x.com` or `twitter.com`            | Auto-translates each tweet as it scrolls into view (toggleable in options)                          |
+| Click **🤖 Explain** under any tweet     | Renders a 2–3 bullet AI analysis                                                                    |
+| Click **AI Reply** with style + persona  | Generates a draft reply matching the chosen voice                                                   |
+| Toggle **Deep** before AI Reply          | Includes the author's recent tweets as context                                                      |
+| Click **✍️**, type a prompt, press Enter | Sends a custom prompt to the AI for a tailored draft                                                |
+| Click **Tweet**                          | Translates the draft into the source tweet's language, opens the native reply box, inserts the text |
 
 ## Permissions, in plain words
 
-| Permission | What it's actually for |
-|---|---|
-| `storage` | Save your API keys, preferences, custom personas, per-account rules, translation cache. API keys stay on this device (`chrome.storage.local`) unless you opt in to *Sync API keys across my Chrome profiles*; other settings sync through your Google account by default, and Options → **Where settings are stored** keeps them on this device only. |
-| `scripting`, `activeTab` | Inject the in-page UI; the health check reads X's DOM on your open x.com tab. |
-| `tabs` | Find your open x.com tab for the health check; open the options page. |
-| `webNavigation` | Detect SPA navigation on x.com so the UI survives client-side routing. |
-| `alarms` | Keep the service worker alive during long AI requests. |
-| `host_permissions` | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`. |
+| Permission                  | What it's actually for                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                   | Save your API keys, preferences, custom personas, per-account rules, translation cache. API keys stay on this device (`chrome.storage.local`) unless you opt in to _Sync API keys across my Chrome profiles_; other settings sync through your Google account by default, and Options → **Where settings are stored** keeps them on this device only.                            |
+| `scripting`, `activeTab`    | Inject the in-page UI; the health check reads X's DOM on your open x.com tab.                                                                                                                                                                                                                                                                                                    |
+| `tabs`                      | Find your open x.com tab for the health check; open the options page.                                                                                                                                                                                                                                                                                                            |
+| `webNavigation`             | Detect SPA navigation on x.com so the UI survives client-side routing.                                                                                                                                                                                                                                                                                                           |
+| `alarms`                    | Keep the service worker alive during long AI requests.                                                                                                                                                                                                                                                                                                                           |
+| `host_permissions`          | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`.                                                                                                                                                                                                                                                                                       |
 | `optional_host_permissions` | Nothing here is granted at install. `api.deepseek.com` / `api.anthropic.com` — asked when you add a DeepSeek / Claude key. `https://*/*` — only so the Custom provider can ask for **the one origin you type** (e.g. `https://openrouter.ai/*`); TweAI never requests the whole pattern. `127.0.0.1` / `localhost` — MCP gateway and local Custom providers (Ollama, LM Studio). |
 
 ## MCP server (optional)
