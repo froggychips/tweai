@@ -41,6 +41,8 @@
   "card_ai_title": { "message": "AI Assistant" },
   "card_ai_sub": { "message": "Replies and tweet explanations" },
   "label_persona": { "message": "Persona" },
+  "label_reply_variants": { "message": "Reply drafts at once" },
+  "reply_variants_hint": { "message": "More than one: pick the best draft. Each draft is a separate AI call and counts toward the daily limit." },
 
   "card_ad_title": { "message": "Block ads" },
   "card_ad_sub": { "message": "Hide promoted posts" },
@@ -113,6 +115,11 @@
 
   "section_diag_title": { "message": "🩺 Diagnostics" },
   "btn_run_health": { "message": "Run health check" },
+  "btn_export_report": { "message": "Export report for an issue" },
+  "diag_export_hint": { "message": "Copies a report to the clipboard and downloads it. Contains versions, provider names, the last health check and selector statistics. No API keys, tokens, URLs or tweet text." },
+  "msg_report_copied": { "message": "Report copied to the clipboard and downloaded — paste it into the issue." },
+  "msg_report_downloaded": { "message": "Report downloaded — attach or paste it into the issue." },
+  "msg_report_failed": { "message": "Could not build the report." },
 
   "onboarding_aria": { "message": "TweAI setup" },
   "ob_provider_h": { "message": "Choose your AI provider" },
@@ -163,6 +170,11 @@
   "cs_analyze_failed": { "message": "Analyze failed" },
   "cs_generating": { "message": "Generating…" },
   "cs_reply_failed": { "message": "Reply failed" },
+  "cs_stop": { "message": "Stop" },
+  "cs_stop_title": { "message": "Stop generating" },
+  "cs_pick_variant": { "message": "Pick a draft:" },
+  "cs_variant_title": { "message": "Use this draft" },
+  "cs_stream_lost": { "message": "Connection to the extension was lost" },
   "persona_default_label": { "message": "Default" },
   "persona_tech_founder_label": { "message": "Founder" },
   "persona_engineer_label": { "message": "Engineer" },
@@ -173,8 +185,32 @@
   "persona_flirt_label": { "message": "Flirt" },
   "persona_troll_label": { "message": "Troll" },
   "section_storage_title": { "message": "🔒 Where settings are stored" },
-  "label_sync_settings": { "message": "Sync settings and API keys through my Google account" },
+  "label_sync_settings": { "message": "Sync settings through my Google account" },
   "storage_hint": { "message": "Off: everything stays on this device only (also lifts Chrome's sync size limit, useful for long custom personas). Turning it off removes TweAI settings from Chrome sync, so your other devices lose them." },
   "msg_save_failed": { "message": "Not saved" },
-  "msg_save_failed_hint": { "message": "Chrome refused to save: " }
+  "msg_save_failed_hint": { "message": "Chrome refused to save: " },
+  "label_sync_secrets": { "message": "Sync API keys across my Chrome profiles" },
+  "sync_secrets_hint": { "message": "Off (default): API keys and tokens stay in this device's local storage and never leave it. On: they are also copied to Chrome sync. Turning it off removes them from Chrome sync, so other devices that relied on sync must enter them again." },
+  "secrets_notice": { "message": "New in this version: API keys are now kept on this device by default. Your keys were already syncing, so \"Sync API keys\" was turned on to keep things working as before. Turn it off to keep keys on this device only." },
+  "btn_got_it": { "message": "Got it" },
+  "err_sync_quota_item": { "message": "One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only." },
+  "err_sync_quota_total": { "message": "Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above." },
+  "err_sync_rate": { "message": "Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again." },
+  "tab_custom": { "message": "Custom" },
+  "provider_custom": { "message": "Custom (OpenAI-compatible)" },
+  "custom_hint": { "message": "Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once for access to this address." },
+  "label_base_url": { "message": "Base URL" },
+  "label_api_key_optional": { "message": "API key (optional)" },
+  "label_model_id": { "message": "Model id" },
+  "btn_test_connection": { "message": "Test connection" },
+  "btn_refresh_models_title": { "message": "Load the model list from the provider" },
+  "models_from_api": { "message": "From provider API" },
+  "msg_models_loaded": {
+    "message": "Models loaded: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "12" }
+    }
+  },
+  "msg_models_failed": { "message": "Could not load models: " },
+  "msg_custom_bad_url": { "message": "Enter an https:// URL or a localhost address" }
 }

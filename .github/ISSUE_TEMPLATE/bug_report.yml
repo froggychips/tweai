@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in TweAI doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **never paste API keys or your MCP token** here.
+        The diagnostics report below is generated without them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open x.com/home
+        2. Click "🤖 Explain" on a post
+        3. …
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics report
+      description: |
+        Options → Advanced settings → For developers → Diagnostics → **Run health check**, then
+        **Export report for an issue**.
+        The report is copied to the clipboard — paste it here. It contains versions, provider
+        names, the last health check and selector statistics; no keys, tokens, URLs or tweet text.
+      placeholder: '### TweAI diagnostics report …'
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output (optional)
+      description: DevTools console on x.com, filtered to "TweAI" or "TTA".
+      render: text

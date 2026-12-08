@@ -11,6 +11,8 @@ export default [
       'tweai-mcp-server/**',
       'docs/**',
       '_locales/**',
+      'test-results/**',
+      'playwright-report/**',
     ],
   },
   {
@@ -52,6 +54,8 @@ export default [
         Error: 'readonly',
         AbortController: 'readonly',
         AbortSignal: 'readonly',
+        TextEncoder: 'readonly',
+        TextDecoder: 'readonly',
         MutationObserver: 'readonly',
         IntersectionObserver: 'readonly',
         InputEvent: 'readonly',
@@ -59,6 +63,8 @@ export default [
         CustomEvent: 'readonly',
         HTMLElement: 'readonly',
         HTMLImageElement: 'readonly',
+        Blob: 'readonly',
+        navigator: 'readonly',
         alert: 'readonly',
         Element: 'readonly',
         Node: 'readonly',
@@ -91,7 +97,16 @@ export default [
         console: 'readonly',
         URL: 'readonly',
         structuredClone: 'readonly',
+        TextEncoder: 'readonly',
+        ReadableStream: 'readonly',
       },
+    },
+  },
+  {
+    // Playwright: callbacks passed to sw.evaluate() run inside background.js
+    files: ['tests/e2e/**/*.mjs'],
+    languageOptions: {
+      globals: { handlers: 'readonly' },
     },
   },
 ];

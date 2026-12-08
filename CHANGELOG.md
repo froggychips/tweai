@@ -2,6 +2,44 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- MCP server 0.2.0: `node tweai-mcp-server/server.js --stdio` is now a real MCP server (`@modelcontextprotocol/sdk`) with read-only tools `get_profile`, `get_recent_tweets`, `search_tweets` (X SearchTimeline, "Latest") for Claude Desktop, Claude Code and other MCP clients; the HTTP gateway for the extension stays the default mode with the same API
+- MCP server: GraphQL query ids are resolved from x.com's `main.<hash>.js` at startup and again after a 400/404 (one retry), with built-in fallbacks and `X_QID_*` env overrides
+- MCP server: unit tests (`npm test` in `tweai-mcp-server/`, mocked `fetch`) and a `mcp-server` CI job
+- Anthropic Claude provider (Messages API; default model `claude-haiku-5-5`). Selectable per task in **Who does what**, covered by key auto-test and health check; Chrome asks for access to `api.anthropic.com` when you add a key
+- Claude replies stream too: Messages API SSE (`message_start` / `content_block_delta` / `message_delta`), thinking deltas skipped, input and output usage merged for the token budget
+- **Custom (OpenAI-compatible)** provider: base URL + optional key + model id — OpenRouter, Ollama, LM Studio and the like. Only the origin you type is requested at runtime (`optional_host_permissions` gains `https://*/*` as the pattern that covers it; nothing is granted at install)
+- **↻** next to each model list loads the provider's current models (`TTA_LIST_MODELS`, cached in `chrome.storage.local`); built-in defaults remain the fallback
+- Streaming replies: AI Reply and the ✍️ custom prompt show the text as the model writes it (OpenAI, Grok, DeepSeek, Gemini, Claude and Custom via SSE), with a Stop button (Esc in the prompt box) that cancels the provider request. Providers without a streaming hook answer in one chunk
+- Options → AI Assistant → **Reply drafts at once** (1–3): several drafts are generated in parallel and shown as cards; click one to use it with the Tweet button. Each draft is a separate AI call and counts toward the daily token limit
+- Options → Diagnostics → **Export report for an issue**: copies to the clipboard and downloads a report (version, browser, locale, settings storage, provider names, last health check, selector statistics) — without API keys, MCP token/URL, page URLs or post text. New bug report issue template asks for it
+- Health check: the X DOM probe also counts posts resolved by level-1 selectors; the last result is kept for the report
+
+### Changed
+- MCP server split into `x-client.js` (shared X client), `http.js` (gateway) and `mcp.js` (stdio); handles are validated against X's format (`400 MCP_BAD_HANDLE` in HTTP mode); `UserTweets` now sends a features set and reads both `timeline_v2` and `timeline` responses
+- `ad-blocker.js` and `profile-scraper.js` no longer carry their own X selectors: promoted-post detection and the profile header lookups (name, followers / following links, avatar, bio) moved into `selectors.js` with the usual fallback levels and selector-health counters, so a broken ad or profile lookup now shows up in diagnostics. Both files build their UI with DOM nodes instead of `innerHTML` and follow the repo's Prettier / ESLint config
+- `selectors.js` is listed before `ad-blocker.js` / `profile-scraper.js` in the manifest and loads only once per page
+- API keys and tokens (`SECRET_PREF_KEYS`) are no longer synced by default: they always live in `chrome.storage.local`. New opt-in Options → **Where settings are stored** → *Sync API keys across my Chrome profiles*. Existing users whose keys were in Chrome sync get them copied to local with the opt-in turned on (nothing is deleted from other devices) and a one-time notice. See `docs/adr/0001-secrets-storage.md`
+- Custom personas / per-account rules larger than Chrome's 8 KB sync item limit are kept in local storage instead of failing to save
+- Options reads and writes settings through the background, so sync quota errors (per item, total, write rate) show a readable message (en + ru), also when adding personas and per-account rules
+
+### Fixed
+- Token usage written by parallel AI calls could overwrite each other (read-modify-write race in `addUsage`)
+- Selector fallbacks: level-3 tweet text took the first block under the post even when it was empty (avatar column), so posts lost their buttons once `data-testid` and `lang` were gone
+- Reply composer: `data-testid="tweetTextarea_0"` on the text box itself now counts as level 1 (previously only a text box nested inside it)
+- Options page opened as a tab (`chrome-extension://…/options.html`) got `sender_not_allowed` from the background, so health check and other diagnostics didn't work there
+
+### Removed
+- MCP server: `GET /dm/inbox` (read private DMs, unused by the extension)
+
+### Tooling
+- Unit tests for `selectors.js`, the ad blocker, the profile scraper and the options page (39 new, 68 total); `loadScripts()` helper in `tests/helpers/dom.mjs`
+- CONTRIBUTING: code comments are in English from now on
+- Selector canary: `npm run test:e2e` (Playwright, Chromium) loads the built extension headless on saved X pages (timeline with a quote post, status thread, profile, DM) as is, without `data-testid` and without `data-testid` + `lang`, and checks that buttons attach and selectors resolve at level 1 / 2 / 3. AI providers are stubbed, no network
+- `.github/workflows/canary.yml`: runs it on PRs touching selectors and nightly; an optional nightly live run on real x.com (throwaway account via the `X_STORAGE_STATE` secret) opens a `selectors-broken` issue when the level-1 hit rate drops. Setup in `docs/TROUBLESHOOTING.md`
+
 ## [1.11.0] - 2026-12-04
 
 ### Added

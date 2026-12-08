@@ -1,6 +1,5 @@
 const chromeApi = typeof chrome !== 'undefined' ? chrome : undefined;
 const runtimeApi = chromeApi?.runtime;
-const storageSync = chromeApi?.storage?.sync;
 
 // chrome.i18n.getMessage с fallback на ключ — в options.html все строки имеют
 // англоязычный текст по умолчанию, так что отсутствие перевода не страшно.
@@ -38,57 +37,55 @@ function applyI18n(root = document) {
 
 const memoryStore = {};
 
-// Настройки живут в chrome.storage.sync (по умолчанию) или, если пользователь
-// выключил синхронизацию, в chrome.storage.local этого устройства. Флаг —
-// в local (см. settingsArea в background.js).
-const storageLocal = chromeApi?.storage?.local;
-const SETTINGS_AREA_KEY = 'settingsArea';
-// Ключи, которые переносятся при переключении хранилища.
-const SETTINGS_KEYS = () => [...new Set([
-  ...Object.keys(baseDefaults),
-  'customPersonas', 'accountPreferences', 'onboardingDone', 'replyStyle',
-  'deepseekApiKey', 'deepseekModel',
-])];
-
-const areaGet = (area, keys) => new Promise(resolve => area.get(keys, resolve));
-const areaSet = (area, values) => new Promise((resolve, reject) => area.set(values, () => {
-  const err = chromeApi?.runtime?.lastError;
-  if (err) reject(new Error(err.message)); else resolve();
-}));
-
-async function currentSettingsArea() {
-  if (!storageLocal) return 'sync';
-  const o = await areaGet(storageLocal, { [SETTINGS_AREA_KEY]: 'sync' });
-  return o[SETTINGS_AREA_KEY] === 'local' ? 'local' : 'sync';
+// Настройки читает и пишет background (getPrefs/setPrefs): только он знает, какие
+// ключи секретные (SECRET_PREF_KEYS) и в каком хранилище — sync или local — им
+// место (docs/adr/0001-secrets-storage.md). Без chrome.runtime — память.
+async function prefsRequest(msg) {
+  const r = await runtimeApi.sendMessage(msg);
+  if (!r?.ok) throw new Error(storageErrorText(r?.error));
+  return r;
 }
-async function settingsStore() {
-  return (await currentSettingsArea()) === 'local' ? storageLocal : storageSync;
+
+// Ошибки квоты chrome.storage.sync → понятный текст вместо «QUOTA_BYTES…».
+function storageErrorText(raw) {
+  const s = String(raw || 'unknown error').replace(/^Error: /, '');
+  if (s.includes('QUOTA_BYTES_PER_ITEM'))
+    return i18n('err_sync_quota_item') || 'One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only.';
+  if (s.includes('QUOTA_BYTES'))
+    return i18n('err_sync_quota_total') || 'Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above.';
+  if (s.includes('MAX_WRITE_OPERATIONS'))
+    return i18n('err_sync_rate') || 'Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again.';
+  return s;
+}
+
+function showStorageError(e) {
+  const hint = $('storageError');
+  if (!hint) return;
+  hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + e.message;
+  hint.hidden = false;
 }
 
 const storageGet = async defaults => {
-  const store = await settingsStore();
-  return store ? areaGet(store, defaults) : { ...defaults, ...memoryStore };
+  if (!runtimeApi?.sendMessage) return { ...defaults, ...memoryStore };
+  return (await prefsRequest({ type: 'TTA_PREFS_GET', defaults })).prefs;
 };
 
 // Отклоняется с ошибкой Chrome (например, превышена квота sync: 8 КБ на запись,
 // 100 КБ всего — длинные пользовательские персоны в неё не влезают).
 const storageSet = async values => {
-  const store = await settingsStore();
-  if (store) return areaSet(store, values);
-  Object.assign(memoryStore, values);
+  if (!runtimeApi?.sendMessage) { Object.assign(memoryStore, values); return; }
+  await prefsRequest({ type: 'TTA_PREFS_SET', patch: values });
 };
 
-// Переключение хранилища: копируем настройки в новое место, затем удаляем из
-// старого — иначе при выключении синхронизации ключи остались бы в sync.
-async function switchSettingsArea(toLocal) {
-  if (!storageSync || !storageLocal) return;
-  const from = toLocal ? storageSync : storageLocal;
-  const to = toLocal ? storageLocal : storageSync;
-  const keys = SETTINGS_KEYS();
-  const data = await areaGet(from, keys);
-  await areaSet(to, data);
-  await areaSet(storageLocal, { [SETTINGS_AREA_KEY]: toLocal ? 'local' : 'sync' });
-  await new Promise(resolve => from.remove(keys, resolve));
+async function loadStorageStatus() {
+  if (!runtimeApi?.sendMessage) return;
+  const st = await prefsRequest({ type: 'TTA_STORAGE_STATUS' });
+  if ($('syncSettings')) $('syncSettings').checked = st.syncSettings;
+  if ($('syncSecrets')) {
+    $('syncSecrets').checked = st.syncSecrets;
+    $('syncSecrets').disabled = !st.syncSettings;
+  }
+  if ($('secretsNotice')) $('secretsNotice').hidden = !st.notice;
 }
 
 const sendMessage = msg => {
@@ -114,6 +111,13 @@ const baseDefaults = {
   // DeepSeek
   deepseekApiKey: '',
   deepseekModel: 'deepseek-flash',
+  // Anthropic Claude
+  anthropicApiKey: '',
+  anthropicModel: 'claude-haiku-5-5',
+  // Custom OpenAI-compatible endpoint
+  customBaseUrl: '',
+  customApiKey: '',
+  customModel: '',
   // Per-feature routing
   translateAiProvider: 'openai',
   explainProvider: 'openai',
@@ -130,6 +134,8 @@ const baseDefaults = {
   accountPreferences: {},
   // Token budget
   dailyTokenBudget: 0,
+  // Reply drafts per click (1–3)
+  replyVariants: 1,
   // MCP
   mcpUrl: '',
   mcpToken: '',
@@ -179,7 +185,7 @@ let currentState = null;
 
 async function load() {
   const prefs = await storageGet(baseDefaults);
-  if ($('syncSettings')) $('syncSettings').checked = (await currentSettingsArea()) === 'sync';
+  await loadStorageStatus();
   currentState = {
     customPersonas: Array.isArray(prefs.customPersonas) ? prefs.customPersonas : [],
     accountPreferences: prefs.accountPreferences && typeof prefs.accountPreferences === 'object'
@@ -200,6 +206,14 @@ async function load() {
   // DeepSeek
   $('deepseekApiKey').value = prefs.deepseekApiKey || '';
   setModelSelect('deepseekModel', prefs.deepseekModel || baseDefaults.deepseekModel);
+  // Anthropic
+  $('anthropicApiKey').value = prefs.anthropicApiKey || '';
+  setModelSelect('anthropicModel', prefs.anthropicModel || baseDefaults.anthropicModel);
+  // Custom
+  $('customBaseUrl').value = prefs.customBaseUrl || '';
+  $('customApiKey').value = prefs.customApiKey || '';
+  $('customModel').value = prefs.customModel || '';
+  await loadCachedModelLists(prefs.customBaseUrl);
   // Routing
   $('translateAiProvider').value = prefs.translateAiProvider || 'openai';
   $('explainProvider').value = prefs.explainProvider || 'openai';
@@ -217,6 +231,7 @@ async function load() {
   $('bgStyle').value = prefs.bgStyle || 'transparent';
   // Other
   $('dailyTokenBudget').value = prefs.dailyTokenBudget || 0;
+  $('replyVariants').value = String(Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)));
   $('mcpUrl').value = prefs.mcpUrl || '';
   $('mcpToken').value = prefs.mcpToken || '';
 
@@ -293,7 +308,13 @@ async function addCustomPersona() {
   }
   const id = 'custom_' + Date.now().toString(36);
   currentState.customPersonas.push({ id, label, prompt });
-  await storageSet({ customPersonas: currentState.customPersonas });
+  try {
+    await storageSet({ customPersonas: currentState.customPersonas });
+  } catch (e) {
+    currentState.customPersonas.pop();
+    showStorageError(e);
+    return;
+  }
   $('cpLabel').value = '';
   $('cpPrompt').value = '';
   renderCustomPersonas();
@@ -356,7 +377,13 @@ async function addAccountPref() {
     return;
   }
   currentState.accountPreferences[handle] = { persona };
-  await storageSet({ accountPreferences: currentState.accountPreferences });
+  try {
+    await storageSet({ accountPreferences: currentState.accountPreferences });
+  } catch (e) {
+    delete currentState.accountPreferences[handle];
+    showStorageError(e);
+    return;
+  }
   $('apHandle').value = '';
   renderAccountPrefs();
 }
@@ -425,6 +452,44 @@ async function runHealth() {
   out.appendChild(ul);
 }
 
+// === Diagnostics report for GitHub issues ===
+
+function diagReportMarkdown(report) {
+  return [
+    '### TweAI diagnostics report',
+    '',
+    '<!-- Options → Diagnostics → Export report. No keys, tokens, URLs or tweet text. -->',
+    '',
+    '```json',
+    JSON.stringify(report, null, 2),
+    '```',
+    '',
+  ].join('\n');
+}
+
+async function exportDiagReport() {
+  const status = $('diagExportStatus');
+  status.textContent = '';
+  const r = await sendMessage({ type: 'TTA_DIAG_REPORT' });
+  if (!r?.ok) {
+    status.textContent = i18n('msg_report_failed') || 'Could not build the report.';
+    return;
+  }
+  const md = diagReportMarkdown(r.report);
+  const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tweai-report-${r.report.generatedAt.slice(0, 10)}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    await navigator.clipboard.writeText(md);
+    status.textContent = i18n('msg_report_copied') || 'Report copied to the clipboard and downloaded — paste it into the issue.';
+  } catch {
+    status.textContent = i18n('msg_report_downloaded') || 'Report downloaded — attach or paste it into the issue.';
+  }
+}
+
 // === Save / reset / test ===
 
 async function save() {
@@ -432,11 +497,7 @@ async function save() {
     await saveFields();
   } catch (e) {
     flashSaved(i18n('msg_save_failed') || 'Not saved', true);
-    const hint = $('storageError');
-    if (hint) {
-      hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + e.message;
-      hint.hidden = false;
-    }
+    showStorageError(e);
     return;
   }
   if ($('storageError')) $('storageError').hidden = true;
@@ -459,6 +520,13 @@ async function saveFields() {
     // DeepSeek
     deepseekApiKey: $('deepseekApiKey').value.trim(),
     deepseekModel: $('deepseekModel').value,
+    // Anthropic
+    anthropicApiKey: $('anthropicApiKey').value.trim(),
+    anthropicModel: $('anthropicModel').value,
+    // Custom
+    customBaseUrl: $('customBaseUrl').value.trim(),
+    customApiKey: $('customApiKey').value.trim(),
+    customModel: $('customModel').value.trim(),
     // Routing
     translateAiProvider: $('translateAiProvider').value,
     explainProvider: $('explainProvider').value,
@@ -475,6 +543,7 @@ async function saveFields() {
     // Personas / budget
     persona: $('persona').value,
     dailyTokenBudget: Math.max(0, parseInt($('dailyTokenBudget').value, 10) || 0),
+    replyVariants: Math.min(3, Math.max(1, parseInt($('replyVariants').value, 10) || 1)),
     // MCP
     mcpUrl: $('mcpUrl').value.trim(),
     mcpToken: $('mcpToken').value.trim(),
@@ -512,9 +581,33 @@ function setModelSelect(id, value) {
 // DeepSeek не входит в обязательные host_permissions (иначе Chrome отключил бы
 // расширение у всех до подтверждения нового разрешения при обновлении),
 // поэтому доступ запрашиваем, когда пользователь вводит ключ DeepSeek.
-const OPTIONAL_PROVIDER_ORIGINS = { deepseek: ['https://api.deepseek.com/*'] };
+// Custom: запрашиваем ровно origin, который ввёл пользователь (в манифесте —
+// широкие optional-шаблоны https://*/* и localhost, но выдаётся только этот адрес).
+const OPTIONAL_PROVIDER_ORIGINS = {
+  deepseek: ['https://api.deepseek.com/*'],
+  anthropic: ['https://api.anthropic.com/*'],
+  custom: () => {
+    const origin = customOriginPattern($('customBaseUrl')?.value);
+    return origin ? [origin] : null;
+  },
+};
+
+// https://host/* для любого https-адреса; http — только localhost / 127.0.0.1
+// (ровно то, что покрывают optional_host_permissions). Порт шаблоны не учитывают.
+function customOriginPattern(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  if (u.protocol === 'https:') return `https://${u.hostname}/*`;
+  if (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)) return `http://${u.hostname}/*`;
+  return null;
+}
+
 function requestProviderAccess(provider) {
-  const origins = OPTIONAL_PROVIDER_ORIGINS[provider];
+  let origins = OPTIONAL_PROVIDER_ORIGINS[provider];
+  if (typeof origins === 'function') {
+    origins = origins();
+    if (!origins) return Promise.resolve(false);
+  }
   if (!origins || !chromeApi?.permissions?.request) return Promise.resolve(true);
   // Вызывается прямо из обработчика ввода — нужен пользовательский жест.
   return chromeApi.permissions.request({ origins }).catch(() => false);
@@ -548,6 +641,132 @@ function wireAutoTest(inputId, storageKey, resultId, provider) {
       updateProviderDisplay();
     }, 700);
   });
+}
+
+// === Model lists (↻) ===
+
+// Какие поля обновляет список моделей провайдера и куда писать статус.
+const MODEL_FIELDS = {
+  openai: { selects: ['translateModel', 'explainModel', 'replyModel'], result: 'testResult' },
+  grok: { selects: ['grokModel'], result: 'testGrokResult' },
+  gemini: { selects: ['geminiModel'], result: 'testGeminiResult' },
+  deepseek: { selects: ['deepseekModel'], result: 'testDeepseekResult' },
+  anthropic: { selects: ['anthropicModel'], result: 'testAnthropicResult' },
+  custom: { selects: ['customModel'], result: 'testCustomResult' },
+};
+
+// Добавляет загруженные id в отдельную группу, не трогая статичные опции и
+// выбранное значение (сохранённую свою модель держит setModelSelect).
+function populateModelField(id, models) {
+  const el = $(id);
+  if (!el) return;
+  if (el.tagName === 'INPUT') {
+    const list = el.list;
+    if (!list) return;
+    clear(list);
+    for (const m of models) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      list.appendChild(opt);
+    }
+    return;
+  }
+  const current = el.value;
+  el.querySelector('optgroup[data-fetched]')?.remove();
+  const known = new Set([...el.options].map(o => o.value));
+  const group = document.createElement('optgroup');
+  group.label = i18n('models_from_api') || 'From provider API';
+  group.dataset.fetched = '1';
+  for (const m of models) {
+    if (known.has(m)) continue;
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    group.appendChild(opt);
+  }
+  if (group.children.length) el.appendChild(group);
+  if (current) el.value = current;
+}
+
+// Кэш списков (background кладёт в chrome.storage.local) — без сетевых запросов.
+async function loadCachedModelLists(customBaseUrl) {
+  const storageLocal = chromeApi?.storage?.local;
+  if (!storageLocal) return;
+  const keys = Object.keys(MODEL_FIELDS).map(p => 'tta:models:' + p);
+  const cache = await new Promise(resolve => storageLocal.get(keys, resolve));
+  for (const [provider, { selects }] of Object.entries(MODEL_FIELDS)) {
+    const entry = cache['tta:models:' + provider];
+    if (!Array.isArray(entry?.models)) continue;
+    if (provider === 'custom' && entry.base !== customBaseUrl) continue;
+    for (const id of selects) populateModelField(id, entry.models);
+  }
+}
+
+async function refreshModelList(provider, btn) {
+  const fields = MODEL_FIELDS[provider];
+  const result = $(fields?.result);
+  if (!fields || btn.dataset.busy) return;
+  // Запрос доступа — до первого await, пока жив пользовательский жест.
+  const access = requestProviderAccess(provider);
+  if (provider === 'custom') {
+    if (!customOriginPattern($('customBaseUrl').value)) {
+      showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+      return;
+    }
+  }
+  btn.disabled = true;
+  btn.dataset.busy = '1';
+  try {
+    if (!(await access)) {
+      showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+      return;
+    }
+    if (provider === 'custom') {
+      await storageSet({
+        customBaseUrl: $('customBaseUrl').value.trim(),
+        customApiKey: $('customApiKey').value.trim(),
+      });
+    }
+    const r = await sendMessage({ type: 'TTA_LIST_MODELS', provider });
+    if (r?.ok) {
+      for (const id of fields.selects) populateModelField(id, r.models);
+      showStatus(result, true, i18n('msg_models_loaded', [String(r.models.length)]) || `Models loaded: ${r.models.length}`);
+    } else {
+      showStatus(result, false, (i18n('msg_models_failed') || 'Could not load models: ') + (r?.error || 'error'));
+    }
+  } finally {
+    btn.disabled = false;
+    delete btn.dataset.busy;
+  }
+}
+
+function showStatus(el, ok, text) {
+  if (!el) return;
+  el.textContent = (ok ? '✅ ' : '❌ ') + text;
+  el.style.color = ok ? 'var(--ok)' : 'var(--bad)';
+}
+
+async function testCustomProvider() {
+  const result = $('testCustomResult');
+  if (!customOriginPattern($('customBaseUrl').value)) {
+    showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+    return;
+  }
+  const access = requestProviderAccess('custom');
+  result.textContent = '…';
+  result.style.color = '';
+  if (!(await access)) {
+    showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+    return;
+  }
+  await storageSet({
+    customBaseUrl: $('customBaseUrl').value.trim(),
+    customApiKey: $('customApiKey').value.trim(),
+    customModel: $('customModel').value.trim(),
+  });
+  const r = await sendMessage({ type: 'TTA_TEST_KEY', provider: 'custom' });
+  showStatus(result, !!r?.ok, r?.ok ? 'OK' : r?.error || 'error');
+  updateProviderDisplay();
 }
 
 // === Font picker ===
@@ -624,9 +843,10 @@ function syncToggleButtons() {
 }
 
 async function updateProviderDisplay() {
-  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', replyProvider: 'openai' });
-  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey };
-  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek' };
+  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', anthropicApiKey: '', customBaseUrl: '', replyProvider: 'openai' });
+  // У custom ключ необязателен — «подключён», если задан адрес.
+  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey, anthropic: prefs.anthropicApiKey, custom: prefs.customBaseUrl };
+  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek', anthropic: 'Claude', custom: i18n('tab_custom') || 'Custom' };
   const active = prefs.replyProvider || 'openai';
   const hasKey = Boolean(keyMap[active]);
   const sub = $('card-provider-sub');
@@ -713,26 +933,33 @@ document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
   load();
   $('save').addEventListener('click', save);
-  $('syncSettings')?.addEventListener('change', async e => {
-    const toLocal = !e.target.checked;
-    try {
-      await switchSettingsArea(toLocal);
-      if ($('storageError')) $('storageError').hidden = true;
-    } catch (err) {
-      e.target.checked = toLocal; // откат переключателя
-      const hint = $('storageError');
-      if (hint) {
-        hint.textContent = (i18n('msg_save_failed_hint') || 'Chrome refused to save: ') + err.message;
-        hint.hidden = false;
+  for (const [id, field] of [['syncSettings', 'syncSettings'], ['syncSecrets', 'syncSecrets']]) {
+    $(id)?.addEventListener('change', async e => {
+      const on = e.target.checked;
+      try {
+        await prefsRequest({ type: 'TTA_STORAGE_MODE', [field]: on });
+        if ($('storageError')) $('storageError').hidden = true;
+      } catch (err) {
+        e.target.checked = !on; // откат переключателя
+        showStorageError(err);
       }
-    }
-    await load();
+      await load();
+    });
+  }
+  $('secretsNoticeOk')?.addEventListener('click', async () => {
+    $('secretsNotice').hidden = true;
+    await sendMessage({ type: 'TTA_STORAGE_NOTICE_SEEN' });
   });
   $('reset').addEventListener('click', reset);
   wireAutoTest('apiKey', 'apiKey', 'testResult', 'openai');
   wireAutoTest('grokApiKey', 'grokApiKey', 'testGrokResult', 'grok');
   wireAutoTest('deepseekApiKey', 'deepseekApiKey', 'testDeepseekResult', 'deepseek');
   wireAutoTest('geminiApiKey', 'geminiApiKey', 'testGeminiResult', 'gemini');
+  wireAutoTest('anthropicApiKey', 'anthropicApiKey', 'testAnthropicResult', 'anthropic');
+  $('customTest')?.addEventListener('click', testCustomProvider);
+  document.querySelectorAll('.model-refresh').forEach(btn => {
+    btn.addEventListener('click', () => refreshModelList(btn.dataset.provider, btn));
+  });
 
   // Provider card toggle
   $('provider-toggle-btn')?.addEventListener('click', () => {
@@ -777,6 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('apAdd').addEventListener('click', addAccountPref);
   $('usageReset').addEventListener('click', resetUsage);
   $('healthRun').addEventListener('click', runHealth);
+  $('diagExport')?.addEventListener('click', exportDiagReport);
 
   // MCP gateway
   $('mcpTest')?.addEventListener('click', async () => {

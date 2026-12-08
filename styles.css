@@ -405,6 +405,53 @@
   background: var(--tta-accent-soft);
 }
 
+/* === Streaming: Stop button + reply draft cards === */
+.tta-reply-ctl .btn:disabled { opacity: .6; cursor: progress; transform: none; }
+.tta-stop {
+  order: -1;
+  border: 1px solid var(--tta-rule-strong);
+  background: transparent;
+  color: var(--tta-font-color);
+  border-radius: var(--tta-pill);
+  padding: 6px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tta-stop:hover { border-color: var(--tta-danger); color: var(--tta-danger); }
+.tta-stop[hidden] { display: none; }
+
+.tta-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.tta-variants[hidden] { display: none; }
+.tta-variants-hint {
+  font-size: 11px;
+  color: var(--tta-muted);
+}
+.tta-variant {
+  text-align: left;
+  white-space: pre-wrap;
+  background: var(--tta-card-inner);
+  border: 1px solid var(--tta-rule);
+  border-radius: var(--tta-radius-sm);
+  padding: 8px 10px;
+  color: var(--tta-font-color);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.tta-variant:hover:not(:disabled) { border-color: var(--tta-accent-strong); }
+.tta-variant.selected {
+  border-color: var(--tta-accent);
+  background: var(--tta-accent-soft);
+}
+.tta-variant:disabled { cursor: default; opacity: .75; }
+.tta-variant.failed { color: var(--tta-danger); }
+
 /* "Tweet" button — primary accent, with an inline arrow glyph */
 .tta-copy-reply {
   background: var(--tta-accent) !important;

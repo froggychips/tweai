@@ -23,6 +23,8 @@
   ],
   "optional_host_permissions": [
     "https://api.deepseek.com/*",
+    "https://api.anthropic.com/*",
+    "https://*/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
@@ -68,6 +70,7 @@
         "https://*.twitter.com/*"
       ],
       "js": [
+        "selectors.js",
         "ad-blocker.js",
         "profile-scraper.js"
       ],

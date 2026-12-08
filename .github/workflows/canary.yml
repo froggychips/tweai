@@ -1,0 +1,107 @@
+name: Selector canary
+
+# Catches X DOM changes that break selectors.js before users do.
+# - fixtures: saved X snapshots (tests/fixtures/x), unpacked extension, no network / keys.
+# - live (nightly, optional): real x.com/home with a throwaway account; runs only if the
+#   X_STORAGE_STATE secret exists. See docs/TROUBLESHOOTING.md → "Selector canary".
+
+on:
+  pull_request:
+    paths:
+      - selectors.js
+      - content_script.js
+      - tests/e2e/**
+      - tests/fixtures/**
+      - playwright.config.mjs
+      - .github/workflows/canary.yml
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: canary-fixtures-results
+          path: test-results/
+          retention-days: 7
+
+  live-gate:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          X_STORAGE_STATE: ${{ secrets.X_STORAGE_STATE }}
+        run: |
+          if [ -n "$X_STORAGE_STATE" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "X_STORAGE_STATE not set — live canary skipped"; fi
+
+  live:
+    needs: live-gate
+    if: needs.live-gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      CANARY_MIN_L1: ${{ vars.CANARY_MIN_L1 || '0.75' }}
+    steps:
+      - name: Set paths
+        run: |
+          echo "X_STORAGE_STATE_PATH=$RUNNER_TEMP/x-storage-state.json" >> "$GITHUB_ENV"
+          echo "CANARY_REPORT=$RUNNER_TEMP/canary-report.md" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Decode storage state
+        env:
+          X_STORAGE_STATE: ${{ secrets.X_STORAGE_STATE }}
+        run: |
+          umask 077
+          printf '%s' "$X_STORAGE_STATE" | base64 -d > "$X_STORAGE_STATE_PATH"
+      # Headed under Xvfb: x.com is less likely to bot-check than HeadlessChrome.
+      # No traces / screenshots are uploaded: they would show the account's timeline.
+      - name: Run live canary
+        run: HEADED=1 xvfb-run --auto-servernum npm run test:e2e:live
+      - name: Open or update the selectors-broken issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -s "$CANARY_REPORT" ] || echo "Live canary failed before producing a report." > "$CANARY_REPORT"
+          printf '\nWorkflow run: %s\n' "$RUN_URL" >> "$CANARY_REPORT"
+          gh label create selectors-broken --repo "$REPO" --color B60205 \
+            --description "Nightly selector canary: X DOM changed" 2>/dev/null || true
+          n=$(gh issue list --repo "$REPO" --label selectors-broken --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$REPO" --body-file "$CANARY_REPORT"
+          else
+            gh issue create --repo "$REPO" --label selectors-broken \
+              --title "Selector canary: level-1 selectors failing on x.com" --body-file "$CANARY_REPORT"
+          fi
+      - name: Remove storage state
+        if: always()
+        run: rm -f "$X_STORAGE_STATE_PATH"

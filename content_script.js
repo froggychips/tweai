@@ -41,6 +41,45 @@ async function getPrefs() {
   }
 }
 
+// Генерация ответа через долгоживущий порт: background шлёт start / delta / done /
+// error / end (протокол — streamReply в background.js). stop() закрывает порт,
+// background отменяет запросы к провайдеру. Обработчик onError(index, r) получает
+// index === undefined, если упал весь запрос (или соединение с расширением).
+function streamGenerateReply(payload, { variants, onStart, onDelta, onDone, onError, onEnd } = {}) {
+  let ended = false;
+  let port;
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    try { port?.disconnect(); } catch {}
+    onEnd?.();
+  };
+  try {
+    port = chrome.runtime.connect({ name: 'tta-stream' });
+  } catch (e) {
+    onError?.(undefined, { error: String(e) });
+    finish();
+    return { stop() {} };
+  }
+  port.onMessage.addListener(m => {
+    if (ended) return;
+    if (m?.type === 'start') onStart?.(m.variants);
+    else if (m?.type === 'delta') onDelta?.(m.index, m.text);
+    else if (m?.type === 'done') onDone?.(m.index, m.text);
+    else if (m?.type === 'error') onError?.(m.index, m);
+    else if (m?.type === 'end') finish();
+  });
+  // Порт закрылся без 'end' — service worker перезапустился или расширение обновили.
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    if (ended) return;
+    onError?.(undefined, { error: t('cs_stream_lost', 'Connection to the extension was lost') });
+    finish();
+  });
+  port.postMessage({ type: 'TTA_GENERATE_REPLY', payload, ...(variants ? { variants } : {}) });
+  return { stop: finish };
+}
+
 // Detect the currently active X account handle for per-account persona override.
 // X exposes the active handle on the side-nav account switcher.
 function detectActiveHandle() {
@@ -355,7 +394,15 @@ function buildBlock(auto, replyStyle) {
   censorCheckbox.dataset.ttaCensor = '';
   censorLabel.append(censorCheckbox, document.createTextNode(' ' + (tta_i18n('cs_nocensor') || 'no filter')));
 
-  replyCtl.append(replyBtn, deepLabel, styleLabel, personaLabel, censorLabel);
+  const stopBtn = document.createElement('button');
+  stopBtn.type = 'button';
+  stopBtn.className = 'tta-stop';
+  stopBtn.dataset.ttaAct = 'stop';
+  stopBtn.title = t('cs_stop_title', 'Stop generating');
+  stopBtn.textContent = t('cs_stop', 'Stop');
+  stopBtn.hidden = true;
+
+  replyCtl.append(replyBtn, stopBtn, deepLabel, styleLabel, personaLabel, censorLabel);
 
   // Reply output
   const replyOut = document.createElement('div');
@@ -375,7 +422,13 @@ function buildBlock(auto, replyStyle) {
   tweetBtn.textContent = t('cs_tweet', 'Tweet');
   replyCopyLine.appendChild(tweetBtn);
 
-  replyOut.append(replyBody, replyCopyLine);
+  // Карточки вариантов (replyVariants > 1): клик по карточке кладёт её текст в replyBody.
+  const variantsBox = document.createElement('div');
+  variantsBox.className = 'tta-variants';
+  variantsBox.dataset.ttaVariants = '';
+  variantsBox.hidden = true;
+
+  replyOut.append(variantsBox, replyBody, replyCopyLine);
 
   submenu.append(explainTitle, explainBody, composeLine, replyCtl, replyOut);
   wrap.append(rowTranslate, rowExplain, submenu);
@@ -455,14 +508,27 @@ function buildComposerLine() {
       deepContext,
       context,
     };
-    if (!freshPayload.text) return;
+    if (!freshPayload.text || input.__ttaStream) return;
     input.value = tta_i18n('cs_compose_sending') || 'Sending…';
-    try {
-      const r = await chrome.runtime.sendMessage({ type: 'TTA_GENERATE_REPLY', payload });
-      input.value = r?.ok && r.text ? r.text : failText('cs_compose_error', 'Generation failed', r);
-    } catch {
-      input.value = tta_i18n('cs_compose_error') || 'Generation failed';
-    }
+    // Свой промт — всегда один вариант; текст печатается в поле по мере генерации.
+    let got = false;
+    input.__ttaStream = streamGenerateReply(payload, {
+      variants: 1,
+      onDelta: (_, d) => {
+        input.value = (got ? input.value : '') + d;
+        got = true;
+      },
+      onDone: (_, text) => { if (text) input.value = text; },
+      onError: (_, r) => { input.value = failText('cs_compose_error', 'Generation failed', r); },
+      onEnd: () => {
+        input.__ttaStream = null;
+        if (!got && input.value === (tta_i18n('cs_compose_sending') || 'Sending…')) input.value = '';
+      },
+    });
+  });
+  // Esc во время генерации — остановить.
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && input.__ttaStream) input.__ttaStream.stop();
   });
 
   line.append(emojiBtn, emojiPanel, composeBtn, input);
@@ -587,6 +653,55 @@ function quickInsert(article, text, tries = 8, delay = 120) {
   setTimeout(tick, delay);
 }
 
+// N карточек вариантов ответа; каждая наполняется своим потоком. Клик по готовой
+// карточке выделяет её и кладёт текст в черновик (draft), который берёт кнопка Tweet.
+function buildVariantCards(box, n, draft) {
+  const hint = document.createElement('div');
+  hint.className = 'tta-variants-hint';
+  hint.textContent = t('cs_pick_variant', 'Pick a draft:');
+  box.append(hint);
+  box.hidden = false;
+  const cards = [];
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'tta-variant';
+    el.dataset.ttaVariant = String(i);
+    el.title = t('cs_variant_title', 'Use this draft');
+    el.textContent = '…';
+    let text = '';
+    let state = 'pending'; // pending → ready | failed
+    el.addEventListener('click', ev => {
+      ev.preventDefault();
+      if (state !== 'ready' || !text) return;
+      for (const c of box.querySelectorAll('.tta-variant')) c.classList.remove('selected');
+      el.classList.add('selected');
+      draft.textContent = text;
+    });
+    cards.push({
+      append(d) {
+        text += d;
+        el.textContent = text;
+      },
+      finish(final) {
+        if (state !== 'pending') return;
+        if (typeof final === 'string' && final) text = final;
+        state = text ? 'ready' : 'failed';
+        el.textContent = text || '—';
+        el.disabled = !text;
+      },
+      fail(msg) {
+        state = 'failed';
+        el.textContent = msg;
+        el.disabled = true;
+        el.classList.add('failed');
+      },
+    });
+    box.append(el);
+  }
+  return cards;
+}
+
 async function attachToTweet(article) {
   if (!once(article, '__ttaAttached')) return;
   const tweetPayload = extractTweetPayload(article);
@@ -653,21 +768,54 @@ async function attachToTweet(article) {
     // Re-extract payload at click time — thread context may have loaded since attach
     const freshPayload = extractTweetPayload(article) || { type: 'original', text: txt };
     const out = submenu.querySelector('[data-tta-section="suggested-reply"]');
+    const replyBtn = submenu.querySelector('[data-tta-act="reply"]');
+    const stopBtn = submenu.querySelector('[data-tta-act="stop"]');
+    const variantsBox = submenu.querySelector('[data-tta-variants]');
     out.textContent = t('cs_generating', 'Generating…');
-    try {
-      const r = await chrome.runtime.sendMessage({
-        type: 'TTA_GENERATE_REPLY',
-        payload: {
-          tweetPayload: freshPayload,
-          style: styleSel?.value || 'formal',
-          persona: personaSel?.value || 'default',
-          censorshipOff, deepContext, context
+    variantsBox.replaceChildren();
+    variantsBox.hidden = true;
+    replyBtn.disabled = true;
+    stopBtn.hidden = false;
+    let cards = null;
+    let got = false;
+    let failed = false;
+    const stream = streamGenerateReply({
+      tweetPayload: freshPayload,
+      style: styleSel?.value || 'formal',
+      persona: personaSel?.value || 'default',
+      censorshipOff, deepContext, context,
+    }, {
+      onStart: n => {
+        if (n > 1) {
+          cards = buildVariantCards(variantsBox, n, out);
+          out.textContent = '';
         }
-      });
-      out.textContent = r?.ok ? r.text : failText('cs_reply_failed', 'Reply failed', r);
-    } catch {
-      out.textContent = t('cs_reply_failed', 'Reply failed');
-    }
+      },
+      onDelta: (i, d) => {
+        if (cards) return cards[i]?.append(d);
+        out.textContent = (got ? out.textContent : '') + d;
+        got = true;
+      },
+      onDone: (i, text) => {
+        if (cards) return cards[i]?.finish(text);
+        if (text) out.textContent = text;
+      },
+      onError: (i, r) => {
+        const msg = failText('cs_reply_failed', 'Reply failed', r);
+        if (cards && i != null) return cards[i]?.fail(msg);
+        failed = true;
+        out.textContent = msg;
+      },
+      onEnd: () => {
+        replyBtn.disabled = false;
+        stopBtn.hidden = true;
+        stopBtn.onclick = null;
+        // Остановлено до первого куска — не оставляем «Генерирую…» в черновике.
+        if (!cards && !got && !failed) out.textContent = '';
+        cards?.forEach(c => c.finish());
+      },
+    });
+    stopBtn.onclick = () => stream.stop();
   });
 
   // Tweet button: translate to source lang -> open native reply -> insert

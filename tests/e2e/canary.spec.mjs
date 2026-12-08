@@ -1,0 +1,190 @@
+// Selector canary on saved X snapshots (tests/fixtures/x). Loads the real unpacked
+// extension, serves the snapshots for https://x.com/*, stubs AI providers and blocks
+// everything else — no network, no keys.
+//
+// Three DOM variants guard the fallback chain in selectors.js:
+//   testid    — X as it is today: every finder must resolve at level 1;
+//   no-testid — all data-testid attributes stripped (X renamed them): level 2;
+//   bare      — data-testid and lang stripped: tweet text falls to level 3.
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  test,
+  expect,
+  seedSettings,
+  stubProviders,
+  readSelectorHealth,
+  probeSelectors,
+  levelOf,
+} from './extension.mjs';
+
+const FIXTURES = fileURLToPath(new URL('../fixtures/x/', import.meta.url));
+
+const PAGES = {
+  home: {
+    url: 'https://x.com/home',
+    file: 'home.html',
+    articles: 3,
+    selectors: ['tweetText', 'authorLink', 'accountSwitcher', 'profileLink', 'composeBox'],
+  },
+  status: {
+    url: 'https://x.com/ada_ships/status/1865000000000000012',
+    file: 'status.html',
+    articles: 4,
+    selectors: ['tweetText', 'authorLink', 'accountSwitcher', 'profileLink', 'composeBox'],
+  },
+  profile: {
+    url: 'https://x.com/grace_dev',
+    file: 'profile.html',
+    articles: 2,
+    selectors: ['tweetText', 'authorLink', 'accountSwitcher', 'profileLink'],
+  },
+  dm: {
+    url: 'https://x.com/messages/1111-2222',
+    file: 'messages.html',
+    articles: 0,
+    selectors: ['dmComposer', 'accountSwitcher', 'profileLink'],
+  },
+};
+
+const VARIANTS = {
+  testid: { transform: html => html, expected: () => 'l1' },
+  'no-testid': {
+    transform: html => html.replace(/\sdata-testid="[^"]*"/g, ''),
+    expected: () => 'l2',
+  },
+  bare: {
+    transform: html => html.replace(/\sdata-testid="[^"]*"/g, '').replace(/\slang="[^"]*"/g, ''),
+    expected: name => (name === 'tweetText' ? 'l3' : 'l2'),
+  },
+};
+
+async function openFixture({ context, sw }, pageName, variant) {
+  const spec = PAGES[pageName];
+  const html = VARIANTS[variant].transform(fs.readFileSync(FIXTURES + spec.file, 'utf8'));
+  // Later routes win: block everything, then allow AI stubs and the x.com snapshot.
+  await context.route(/^https?:\/\//, route => route.abort('blockedbyclient'));
+  const aiCalls = await stubProviders(context);
+  await context.route(/^https:\/\/(x|twitter)\.com\//, route => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().resourceType() === 'document' && pathname === new URL(spec.url).pathname) {
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await seedSettings(sw, {
+    apiKey: 'sk-e2e-fake-key',
+    translateAiProvider: 'openai',
+    explainProvider: 'openai',
+    replyProvider: 'openai',
+    autoTranslateTweets: false,
+    onboardingDone: true,
+  });
+  const page = await context.newPage();
+  await page.goto(spec.url);
+  return { page, spec, aiCalls };
+}
+
+for (const [pageName, spec] of Object.entries(PAGES)) {
+  for (const [variant, v] of Object.entries(VARIANTS)) {
+    test(`${pageName} [${variant}]: UI attaches and selectors resolve at the expected level`, async ({
+      context,
+      sw,
+    }) => {
+      const { page } = await openFixture({ context, sw }, pageName, variant);
+
+      // 1. The extension's UI is attached to every article / the DM composer.
+      if (spec.articles) {
+        await expect(page.locator('article')).toHaveCount(spec.articles);
+        // Inside the article while tweet text resolves (levels 1–2); at level 3 the
+        // anchor is the article itself and the block goes right after it.
+        const scope = variant === 'bare' ? '' : 'article ';
+        for (const act of ['explain', 'reply']) {
+          await expect(
+            page.locator(`${scope}.tta-translation [data-tta-act="${act}"]`),
+          ).toHaveCount(spec.articles);
+        }
+      } else {
+        await expect(page.locator('.tta-compose-line')).toHaveCount(1);
+        await expect(page.locator('.tta-dm-reply')).toHaveCount(1);
+      }
+
+      // 2. Every finder resolves at exactly the expected level (no misses, no mixing).
+      const probe = await probeSelectors(page, spec.selectors);
+      const levels = Object.fromEntries(spec.selectors.map(n => [n, levelOf(probe[n])]));
+      const expected = Object.fromEntries(spec.selectors.map(n => [n, v.expected(n)]));
+      expect(levels).toEqual(expected);
+
+      // 3. The extension's own ring buffer (what users dump for bug reports) agrees.
+      // accountSwitcher is looked up on every page with tweets (per-account persona);
+      // tweet text mostly bypasses findTweetText at attach time, so it can't be used here.
+      const main = spec.articles ? 'accountSwitcher' : 'dmComposer';
+      const want = v.expected(main);
+      const health = await readSelectorHealth(sw, { until: h => h[main]?.[want] > 0 });
+      expect(health[main]?.[want] ?? 0, JSON.stringify(health)).toBeGreaterThan(0);
+      if (want !== 'l1') expect(health[main].l1, JSON.stringify(health)).toBe(0);
+    });
+  }
+}
+
+test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)', async ({
+  context,
+  sw,
+}) => {
+  const { page, aiCalls } = await openFixture({ context, sw }, 'home', 'testid');
+  const quote = page.locator('article').nth(1);
+  await expect(quote.locator('.tta-translation')).toHaveCount(1);
+
+  await quote.locator('[data-tta-act="explain"]').click();
+  await expect(quote.locator('[data-tta-section="ai-analysis"]')).toHaveText('STUB-AI-ANSWER');
+
+  const replyBody = new Promise(resolve =>
+    context.on('request', r => {
+      if (
+        r.url().startsWith('https://api.openai.com/') &&
+        /distributed system/.test(r.postData() || '')
+      ) {
+        resolve(r.postData());
+      }
+    }),
+  );
+  await quote.locator('[data-tta-act="reply"]').click();
+  await expect(quote.locator('[data-tta-section="suggested-reply"]')).toHaveText('STUB-AI-ANSWER');
+  // The quoted post made it into the prompt — quote extraction works on this DOM.
+  expect(await replyBody).toContain('keep-alive alarms');
+  expect(aiCalls.every(u => u.startsWith('https://api.openai.com/'))).toBe(true);
+});
+
+test('health-check DOM probe reports level-1 hits on the snapshot', async ({ context, sw }) => {
+  const { page } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(page.locator('article .tta-translation')).toHaveCount(3);
+  await page.bringToFront();
+  const r = await sw.evaluate(() => handlers.TTA_HEALTH_CHECK());
+  const dom = r.checks.find(c => c.name === 'X DOM selectors found');
+  expect(dom?.ok).toBe(true);
+  expect(dom.probe).toMatchObject({ articles: 3, l1: { tweetText: 3, authorLink: 3 } });
+
+  const report = await sw.evaluate(() => handlers.TTA_DIAG_REPORT());
+  expect(report.report.lastHealthCheck.checks.some(c => c.probe?.articles === 3)).toBe(true);
+  expect(JSON.stringify(report)).not.toContain('sk-e2e-fake-key');
+});
+
+test('Options → Diagnostics → Export report downloads a report without secrets', async ({
+  context,
+  sw,
+  extensionId,
+}) => {
+  await seedSettings(sw, { apiKey: 'sk-e2e-fake-key', mcpToken: 'e2e-mcp-token' });
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  const download = page.waitForEvent('download');
+  // The section sits in collapsed <details>; the click handler is what matters.
+  await page.locator('#diagExport').dispatchEvent('click');
+  const file = await (await download).path();
+  const md = fs.readFileSync(file, 'utf8');
+  expect(md).toContain('### TweAI diagnostics report');
+  expect(md).toContain('"extensionVersion"');
+  expect(md).not.toContain('sk-e2e-fake-key');
+  expect(md).not.toContain('e2e-mcp-token');
+  await expect(page.locator('#diagExportStatus')).not.toHaveText('');
+});

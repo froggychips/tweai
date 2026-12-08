@@ -45,3 +45,18 @@ jobs:
           name: tweai-extension
           path: tweai-v*.zip
           retention-days: 14
+
+  mcp-server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tweai-mcp-server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: tweai-mcp-server/package-lock.json
+      - run: npm ci
+      - run: npm test
