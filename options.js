@@ -1,8 +1,8 @@
 const chromeApi = typeof chrome !== 'undefined' ? chrome : undefined;
 const runtimeApi = chromeApi?.runtime;
 
-// chrome.i18n.getMessage с fallback на ключ — в options.html все строки имеют
-// англоязычный текст по умолчанию, так что отсутствие перевода не страшно.
+// chrome.i18n.getMessage with a fallback to the key — every string in options.html has
+// default English text, so a missing translation is harmless.
 const i18n = (key, substitutions) => {
   try {
     const m = chromeApi?.i18n?.getMessage(key, substitutions);
@@ -11,8 +11,8 @@ const i18n = (key, substitutions) => {
   return '';
 };
 
-// Прогон по [data-i18n*] атрибутам: подставляет локализованные строки в textContent,
-// placeholder, title или aria-label. Вызывается один раз на DOMContentLoaded.
+// Walks [data-i18n*] attributes and fills localized strings into textContent,
+// placeholder, title or aria-label. Called once on DOMContentLoaded.
 function applyI18n(root = document) {
   const map = [
     [
@@ -52,8 +52,8 @@ function applyI18n(root = document) {
       if (v) apply(el, v);
     }
   }
-  // <html lang="…"> — выставляем по UI-локали браузера, чтобы CSS :lang и
-  // screen reader корректно распознавали направление и язык страницы.
+  // <html lang="…"> — set from the browser UI locale so that CSS :lang and
+  // screen readers correctly detect the page's direction and language.
   try {
     const ui = chromeApi?.i18n?.getUILanguage();
     if (ui) document.documentElement.lang = ui;
@@ -62,16 +62,16 @@ function applyI18n(root = document) {
 
 const memoryStore = {};
 
-// Настройки читает и пишет background (getPrefs/setPrefs): только он знает, какие
-// ключи секретные (SECRET_PREF_KEYS) и в каком хранилище — sync или local — им
-// место (docs/adr/0001-secrets-storage.md). Без chrome.runtime — память.
+// Settings are read and written by background (getPrefs/setPrefs): only it knows which
+// keys are secret (SECRET_PREF_KEYS) and which storage — sync or local — they
+// belong in (docs/adr/0001-secrets-storage.md). Without chrome.runtime — in memory.
 async function prefsRequest(msg) {
   const r = await runtimeApi.sendMessage(msg);
   if (!r?.ok) throw new Error(storageErrorText(r?.error));
   return r;
 }
 
-// Ошибки квоты chrome.storage.sync → понятный текст вместо «QUOTA_BYTES…».
+// chrome.storage.sync quota errors → readable text instead of «QUOTA_BYTES…».
 function storageErrorText(raw) {
   const s = String(raw || 'unknown error').replace(/^Error: /, '');
   if (s.includes('QUOTA_BYTES_PER_ITEM'))
@@ -104,8 +104,8 @@ const storageGet = async defaults => {
   return (await prefsRequest({ type: 'TTA_PREFS_GET', defaults })).prefs;
 };
 
-// Отклоняется с ошибкой Chrome (например, превышена квота sync: 8 КБ на запись,
-// 100 КБ всего — длинные пользовательские персоны в неё не влезают).
+// Rejects with the Chrome error (e.g. sync quota exceeded: 8 KB per item,
+// 100 KB total — long custom personas don't fit).
 const storageSet = async values => {
   if (!runtimeApi?.sendMessage) {
     Object.assign(memoryStore, values);
@@ -180,9 +180,9 @@ const baseDefaults = {
 
 const $ = id => document.getElementById(id);
 
-// Базовые описания персон — на английском как default-locale fallback.
-// Локализованные label/hint берутся через chrome.i18n.getMessage('persona_<id>_label' / '_hint'),
-// см. ru/messages.json и en/messages.json.
+// Base persona descriptions are in English as the default-locale fallback.
+// Localized label/hint come from chrome.i18n.getMessage('persona_<id>_label' / '_hint'),
+// see ru/messages.json and en/messages.json.
 const BUILTIN_PERSONAS = [
   {
     id: 'default',
@@ -671,8 +671,8 @@ function flashSaved(label = 'Saved', isError = false) {
   );
 }
 
-// Если у пользователя сохранена модель, которой нет в списке (своя или старая),
-// добавляем её опцией — иначе select молча показал бы первую и при Save затёр бы её.
+// If the user has a saved model that isn't in the list (custom or old),
+// add it as an option — otherwise the select silently shows the first one and Save overwrites it.
 function setModelSelect(id, value) {
   const sel = $(id);
   if (!sel || !value) return;
@@ -685,11 +685,11 @@ function setModelSelect(id, value) {
   sel.value = value;
 }
 
-// DeepSeek не входит в обязательные host_permissions (иначе Chrome отключил бы
-// расширение у всех до подтверждения нового разрешения при обновлении),
-// поэтому доступ запрашиваем, когда пользователь вводит ключ DeepSeek.
-// Custom: запрашиваем ровно origin, который ввёл пользователь (в манифесте —
-// широкие optional-шаблоны https://*/* и localhost, но выдаётся только этот адрес).
+// DeepSeek is not in the required host_permissions (otherwise Chrome would disable
+// the extension for everyone until they approve the new permission on update),
+// so we request access when the user enters a DeepSeek key.
+// Custom: we request exactly the origin the user entered (the manifest has
+// broad optional patterns https://*/* and localhost, but only this address is granted).
 const OPTIONAL_PROVIDER_ORIGINS = {
   deepseek: ['https://api.deepseek.com/*'],
   anthropic: ['https://api.anthropic.com/*'],
@@ -699,8 +699,8 @@ const OPTIONAL_PROVIDER_ORIGINS = {
   },
 };
 
-// https://host/* для любого https-адреса; http — только localhost / 127.0.0.1
-// (ровно то, что покрывают optional_host_permissions). Порт шаблоны не учитывают.
+// https://host/* for any https address; http — only localhost / 127.0.0.1
+// (exactly what optional_host_permissions covers). Match patterns ignore the port.
 function customOriginPattern(raw) {
   let u;
   try {
@@ -721,7 +721,7 @@ function requestProviderAccess(provider) {
     if (!origins) return Promise.resolve(false);
   }
   if (!origins || !chromeApi?.permissions?.request) return Promise.resolve(true);
-  // Вызывается прямо из обработчика ввода — нужен пользовательский жест.
+  // Called directly from the input handler — a user gesture is required.
   return chromeApi.permissions.request({ origins }).catch(() => false);
 }
 
@@ -761,7 +761,7 @@ function wireAutoTest(inputId, storageKey, resultId, provider) {
 
 // === Model lists (↻) ===
 
-// Какие поля обновляет список моделей провайдера и куда писать статус.
+// Which fields a provider's model list updates and where to write the status.
 const MODEL_FIELDS = {
   openai: { selects: ['translateModel', 'explainModel', 'replyModel'], result: 'testResult' },
   grok: { selects: ['grokModel'], result: 'testGrokResult' },
@@ -771,8 +771,8 @@ const MODEL_FIELDS = {
   custom: { selects: ['customModel'], result: 'testCustomResult' },
 };
 
-// Добавляет загруженные id в отдельную группу, не трогая статичные опции и
-// выбранное значение (сохранённую свою модель держит setModelSelect).
+// Adds the fetched ids to a separate group without touching the static options or
+// the selected value (a saved custom model is kept by setModelSelect).
 function populateModelField(id, models) {
   const el = $(id);
   if (!el) return;
@@ -804,7 +804,7 @@ function populateModelField(id, models) {
   if (current) el.value = current;
 }
 
-// Кэш списков (background кладёт в chrome.storage.local) — без сетевых запросов.
+// List cache (background stores it in chrome.storage.local) — no network requests.
 async function loadCachedModelLists(customBaseUrl) {
   const storageLocal = chromeApi?.storage?.local;
   if (!storageLocal) return;
@@ -822,7 +822,7 @@ async function refreshModelList(provider, btn) {
   const fields = MODEL_FIELDS[provider];
   const result = $(fields?.result);
   if (!fields || btn.dataset.busy) return;
-  // Запрос доступа — до первого await, пока жив пользовательский жест.
+  // Request access before the first await, while the user gesture is still alive.
   const access = requestProviderAccess(provider);
   if (provider === 'custom') {
     if (!customOriginPattern($('customBaseUrl').value)) {
@@ -999,7 +999,7 @@ async function updateProviderDisplay() {
     customBaseUrl: '',
     replyProvider: 'openai',
   });
-  // У custom ключ необязателен — «подключён», если задан адрес.
+  // For custom the key is optional — it counts as "connected" if the URL is set.
   const keyMap = {
     openai: prefs.apiKey,
     grok: prefs.grokApiKey,
@@ -1135,7 +1135,7 @@ document.addEventListener('DOMContentLoaded', () => {
         await prefsRequest({ type: 'TTA_STORAGE_MODE', [field]: on });
         if ($('storageError')) $('storageError').hidden = true;
       } catch (err) {
-        e.target.checked = !on; // откат переключателя
+        e.target.checked = !on; // revert the toggle
         showStorageError(err);
       }
       await load();

@@ -314,7 +314,7 @@ test('migration on update: synced secrets copied to local, opt-in on, notice sho
   assert.deepEqual([st.syncSecrets, st.notice], [true, true]);
   await bg.send({ type: 'TTA_STORAGE_NOTICE_SEEN' }, options);
   assert.equal((await bg.send({ type: 'TTA_STORAGE_STATUS' }, options)).notice, false);
-  // Ключ, поменянный на другом устройстве, по-прежнему приходит через sync.
+  // A key changed on another device still arrives via sync.
   bg.sync.apiKey = 'sk-from-laptop';
   assert.equal((await bg.send({ type: 'TTA_PREFS_GET' }, options)).prefs.apiKey, 'sk-from-laptop');
 });
@@ -347,7 +347,7 @@ test('custom personas over 8 KB are saved and read back', async () => {
   assert.ok('customPersonas' in bg.local && 'accountPreferences' in bg.sync);
   const list = await bg.send({ type: 'TTA_LIST_PERSONAS' }, options);
   assert.ok(list.personas.some(p => p.id === 'custom_11'));
-  // Снова влезает в sync — копия из local убирается.
+  // Fits in sync again — the copy in local is removed.
   await bg.send({ type: 'TTA_PREFS_SET', patch: { customPersonas: big.slice(0, 1) } }, options);
   assert.ok(!('customPersonas' in bg.local));
   assert.deepEqual(
@@ -396,7 +396,7 @@ test('content scripts can neither read keys nor use the options storage API', as
   }
   assert.equal(bg.local.apiKey, 'sk-local');
   assert.equal(bg.local.syncSecrets, false);
-  // options.html, открытая вкладкой, — страница расширения.
+  // options.html opened as a tab is an extension page.
   const optTab = { id: 'self', tab: { id: 3 }, url: 'chrome-extension://self/options.html' };
   assert.equal((await bg.send({ type: 'TTA_GET_PREFS' }, optTab)).prefs.apiKey, 'sk-local');
 });

@@ -22,7 +22,7 @@ export function loadContentScript(body, opts = {}) {
     pretendToBeVisual: true,
   });
   const { window } = dom;
-  // jsdom не реализует innerText.
+  // jsdom doesn't implement innerText.
   Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
     get() {
       return this.textContent;
@@ -51,7 +51,7 @@ export function loadContentScript(body, opts = {}) {
   const messages = [];
   const onMessage = opts.onMessage || (() => ({ ok: true }));
   const ports = [];
-  // По умолчанию порт отвечает как старый sendMessage: один вариант одним куском.
+  // By default the port responds like the old sendMessage: one variant in a single chunk.
   const defaultStream = async (msg, port) => {
     const r = await onMessage(msg);
     port.post({ type: 'start', variants: 1 });

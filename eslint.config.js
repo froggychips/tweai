@@ -1,6 +1,6 @@
 // Flat config for ESLint 9.x. WebExtensions globals + browser env.
-// Намеренно мягкие правила: цель — поймать опечатки и явные баги, не переписать
-// весь codebase. Style-issues идут через prettier.
+// Intentionally lenient rules: the goal is to catch typos and obvious bugs, not to rewrite
+// the whole codebase. Style issues go through prettier.
 
 export default [
   {

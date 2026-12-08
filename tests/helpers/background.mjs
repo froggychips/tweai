@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = fs.readFileSync(fileURLToPath(new URL('../../background.js', import.meta.url)), 'utf8');
 
-// quota: { perItem, total } — как у chrome.storage.sync (8192 / 102400 байт):
-// при превышении set ничего не пишет и выставляет runtime.lastError.
+// quota: { perItem, total } — as in chrome.storage.sync (8192 / 102400 bytes):
+// when exceeded, set writes nothing and sets runtime.lastError.
 function makeArea(data, quota, runtime) {
   const size = obj =>
     Object.entries(obj).reduce(
@@ -146,8 +146,8 @@ export function loadBackground(opts = {}) {
     };
   };
 
-  // Без задержек между ретраями aiFetch.
-  // Таймауты (30 с) не трогаем — иначе таймер простоя стрима срабатывал бы через 1 мс.
+  // No delays between aiFetch retries.
+  // Timeouts (30 s) are left alone — otherwise the stream idle timer would fire after 1 ms.
   const fastSetTimeout = (fn, ms, ...a) => setTimeout(fn, ms > 10000 ? ms : Math.min(ms, 1), ...a);
   const context = {
     chrome,

@@ -1,8 +1,8 @@
 // === TweAI content script ===
 
-// Манифест поднимает скрипт во всех iframe (all_frames + match_about_blank) ради
-// поддержки nested-фреймов X, но реальная разметка таймлайна живёт только в top-frame.
-// В nested-фреймах исполнение скрипта только удваивает MutationObserver и засоряет логи.
+// The manifest injects the script into every iframe (all_frames + match_about_blank) to
+// support X's nested frames, but the real timeline markup lives only in the top frame.
+// Running the script in nested frames only doubles the MutationObserver and clutters the logs.
 const TTA_IS_TOP_FRAME = (() => {
   try {
     return window.self === window.top;
@@ -39,8 +39,8 @@ const once = (el, key) => {
   return true;
 };
 
-// chrome.i18n с graceful fallback. content-script может выполняться до полной
-// инициализации API, поэтому ловим исключения и возвращаем пустую строку.
+// chrome.i18n with a graceful fallback. The content script may run before the API is
+// fully initialized, so we catch exceptions and return an empty string.
 const tta_i18n = key => {
   try {
     return chrome?.i18n?.getMessage(key) || '';
@@ -48,10 +48,10 @@ const tta_i18n = key => {
     return '';
   }
 };
-// Строка интерфейса из _locales с английским fallback.
+// UI string from _locales with an English fallback.
 const t = (key, fallback) => tta_i18n(key) || fallback;
-// Ответ background с ошибкой → «Reply failed: <причина>», чтобы пользователь видел,
-// что именно сломалось (нет ключа, модель снята, лимит бюджета).
+// Background error response → «Reply failed: <reason>», so the user sees
+// what exactly broke (no key, model retired, budget limit).
 const failText = (key, fallback, r) => {
   const base = t(key, fallback);
   const why = r?.error
@@ -71,10 +71,10 @@ async function getPrefs() {
   }
 }
 
-// Генерация ответа через долгоживущий порт: background шлёт start / delta / done /
-// error / end (протокол — streamReply в background.js). stop() закрывает порт,
-// background отменяет запросы к провайдеру. Обработчик onError(index, r) получает
-// index === undefined, если упал весь запрос (или соединение с расширением).
+// Reply generation over a long-lived port: background sends start / delta / done /
+// error / end (protocol — streamReply in background.js). stop() closes the port and
+// background cancels the provider requests. The onError(index, r) handler gets
+// index === undefined if the whole request failed (or the connection to the extension).
 function streamGenerateReply(payload, { variants, onStart, onDelta, onDone, onError, onEnd } = {}) {
   let ended = false;
   let port;
@@ -101,7 +101,7 @@ function streamGenerateReply(payload, { variants, onStart, onDelta, onDone, onEr
     else if (m?.type === 'error') onError?.(m.index, m);
     else if (m?.type === 'end') finish();
   });
-  // Порт закрылся без 'end' — service worker перезапустился или расширение обновили.
+  // Port closed without 'end' — the service worker restarted or the extension was updated.
   port.onDisconnect.addListener(() => {
     void chrome.runtime.lastError;
     if (ended) return;
@@ -120,7 +120,7 @@ function detectActiveHandle() {
     const handleSpan = qsa('span', switcher).find(s => /^@/.test(s.textContent || ''));
     if (handleSpan) return handleSpan.textContent.trim().toLowerCase();
   }
-  // Fallback: profile link in side nav (handle через URL)
+  // Fallback: profile link in side nav (handle via URL)
   const profileLink = TTASelectors.findProfileLink();
   if (profileLink) {
     const href = profileLink.getAttribute('href') || '';
@@ -201,8 +201,8 @@ function extractTweetPayload(article) {
   const quotedText = quotedContainer ? getTweetText(quotedContainer) : null;
 
   // Own text = tweetText nodes NOT inside the quoted container.
-  // Используем те же стратегии что и findTweetText, но руками — нам нужно
-  // отфильтровать nodes принадлежащие quoted блоку.
+  // Use the same strategies as findTweetText, but by hand — we need to
+  // filter out nodes that belong to the quoted block.
   let ownText = '';
   let textNodes = qsa('[data-testid="tweetText"]', article);
   if (!textNodes.length) textNodes = qsa('div[dir="auto"][lang], span[dir="auto"][lang]', article);
@@ -299,9 +299,9 @@ async function collectDeepContext(article) {
   return tweets;
 }
 
-// Кэш переводов в storage.local. Без ограничения он рос бесконечно и упирался
-// в квоту (~10 МБ), после чего set молча падал. Храним { v, at } и раз в
-// CACHE_PRUNE_EVERY записей удаляем самые старые сверх CACHE_MAX.
+// Translation cache in storage.local. Unbounded, it grew forever and hit
+// the quota (~10 MB), after which set failed silently. We store { v, at } and every
+// CACHE_PRUNE_EVERY writes delete the oldest entries beyond CACHE_MAX.
 const CACHE_PREFIX = 'tta:tr:';
 const CACHE_MAX = 2000;
 const CACHE_PRUNE_EVERY = 100;
@@ -311,7 +311,7 @@ const cacheGet = key =>
   new Promise(res =>
     chrome.storage.local.get([key], o => {
       const e = o[key];
-      res(typeof e === 'string' ? e : e?.v); // string — запись старого формата
+      res(typeof e === 'string' ? e : e?.v); // string — old-format entry
     }),
   );
 
@@ -324,8 +324,8 @@ async function pruneCache() {
   const all = await new Promise(res => chrome.storage.local.get(null, res));
   const keys = Object.keys(all).filter(k => k.startsWith(CACHE_PREFIX));
   if (keys.length <= CACHE_MAX) return;
-  // Записи старого формата — строки (у них есть String.prototype.at, поэтому
-  // проверяем тип явно); у них нет времени, удаляем их первыми.
+  // Old-format entries are strings (they have String.prototype.at, so
+  // we check the type explicitly); they have no timestamp, so delete them first.
   const ts = k => (typeof all[k] === 'object' && all[k] ? all[k].at || 0 : 0);
   keys.sort((a, b) => ts(a) - ts(b));
   await new Promise(res =>
@@ -421,7 +421,7 @@ function buildBlock(auto, replyStyle) {
     if (value === (replyStyle || 'formal')) opt.selected = true;
     styleSelect.appendChild(opt);
   }
-  // Запоминаем выбор тона, чтобы он был по умолчанию в следующих твитах.
+  // Remember the tone choice so it becomes the default for the next tweets.
   styleSelect.addEventListener('change', () => {
     chrome.runtime
       .sendMessage({ type: 'TTA_SET_REPLY_STYLE', style: styleSelect.value })
@@ -475,7 +475,7 @@ function buildBlock(auto, replyStyle) {
   tweetBtn.textContent = t('cs_tweet', 'Tweet');
   replyCopyLine.appendChild(tweetBtn);
 
-  // Карточки вариантов (replyVariants > 1): клик по карточке кладёт её текст в replyBody.
+  // Variant cards (replyVariants > 1): clicking a card puts its text into replyBody.
   const variantsBox = document.createElement('div');
   variantsBox.className = 'tta-variants';
   variantsBox.dataset.ttaVariants = '';
@@ -572,7 +572,7 @@ function buildComposerLine() {
     };
     if (!freshPayload.text || input.__ttaStream) return;
     input.value = tta_i18n('cs_compose_sending') || 'Sending…';
-    // Свой промт — всегда один вариант; текст печатается в поле по мере генерации.
+    // Custom prompt — always a single variant; text is typed into the field as it's generated.
     let got = false;
     input.__ttaStream = streamGenerateReply(payload, {
       variants: 1,
@@ -593,7 +593,7 @@ function buildComposerLine() {
       },
     });
   });
-  // Esc во время генерации — остановить.
+  // Esc during generation stops it.
   input.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && input.__ttaStream) input.__ttaStream.stop();
   });
@@ -602,9 +602,9 @@ function buildComposerLine() {
   return line;
 }
 
-// Один общий обработчик закрытия emoji-панелей на весь документ. Раньше каждый
-// твит вешал свой capture-listener на document и никогда не снимал его —
-// после долгого скролла на каждый клик срабатывали тысячи обработчиков.
+// A single shared handler for closing emoji panels across the whole document. Previously
+// every tweet attached its own capture listener to document and never removed it —
+// after a long scroll, thousands of handlers fired on every click.
 document.addEventListener(
   'click',
   e => {
@@ -617,9 +617,9 @@ document.addEventListener(
 );
 
 // === Translation queue ===
-// IntersectionObserver запускает перевод для каждого поста, попавшего в экран;
-// при быстром скролле это десятки одновременных запросов к ИИ (и 429 с ретраями).
-// Ограничиваем параллельность и склеиваем одинаковые запросы (ретвиты одного текста).
+// IntersectionObserver starts a translation for every post that scrolls into view;
+// with fast scrolling that's dozens of concurrent AI requests (and 429s with retries).
+// We cap concurrency and merge identical requests (retweets of the same text).
 const TRANSLATE_CONCURRENCY = 3;
 let translateActive = 0;
 const translateWaiting = [];
@@ -664,7 +664,7 @@ async function runTranslate(block, text, target) {
   try {
     const r = await requestTranslation(key, text, target);
     if (r?.ok && r.skipped) {
-      // Твит уже на нужном языке — перевод не показываем.
+      // Tweet is already in the target language — don't show a translation.
       transEl.textContent = '';
     } else if (r?.ok) {
       transEl.textContent = r.text;
@@ -677,18 +677,18 @@ async function runTranslate(block, text, target) {
   }
 }
 
-// Вставка текста в composer X.
-// Стратегия: 1) InputEvent path (дружелюбен к React/ProseMirror и не помечен deprecated);
-//            2) execCommand('insertText') как fallback (X пока на нём держится);
-//            3) прямое присваивание value/textContent для textarea / простых полей.
-// Возвращает true, если хоть один путь сработал.
+// Inserting text into the X composer.
+// Strategy: 1) InputEvent path (React/ProseMirror-friendly and not marked deprecated);
+//           2) execCommand('insertText') as a fallback (X still relies on it);
+//           3) direct value/textContent assignment for textarea / simple fields.
+// Returns true if at least one path worked.
 function ttaInsertText(box, text) {
   if (!box || typeof text !== 'string') return false;
   try {
     box.focus();
   } catch {}
-  // 1. Modern InputEvent — Chrome не отдаст реальный insert на contenteditable,
-  // но сам факт диспатча сообщит React'у о намерении и поднимет 'beforeinput'.
+  // 1. Modern InputEvent — Chrome won't perform a real insert on contenteditable,
+  // but the dispatch itself signals the intent to React and fires 'beforeinput'.
   try {
     const ev = new InputEvent('beforeinput', {
       inputType: 'insertText',
@@ -698,7 +698,7 @@ function ttaInsertText(box, text) {
     });
     box.dispatchEvent(ev);
   } catch {}
-  // 2. Legacy execCommand (deprecated, но в Chrome работает на contenteditable до сих пор).
+  // 2. Legacy execCommand (deprecated, but still works on contenteditable in Chrome).
   let inserted = false;
   try {
     inserted = document.execCommand('insertText', false, text);
@@ -739,8 +739,8 @@ function quickInsert(article, text, tries = 8, delay = 120) {
   setTimeout(tick, delay);
 }
 
-// N карточек вариантов ответа; каждая наполняется своим потоком. Клик по готовой
-// карточке выделяет её и кладёт текст в черновик (draft), который берёт кнопка Tweet.
+// N reply variant cards; each is filled by its own stream. Clicking a finished
+// card selects it and puts its text into the draft that the Tweet button uses.
 function buildVariantCards(box, n, draft) {
   const hint = document.createElement('div');
   hint.className = 'tta-variants-hint';
@@ -905,7 +905,7 @@ async function attachToTweet(article) {
           replyBtn.disabled = false;
           stopBtn.hidden = true;
           stopBtn.onclick = null;
-          // Остановлено до первого куска — не оставляем «Генерирую…» в черновике.
+          // Stopped before the first chunk — don't leave "Generating…" in the draft.
           if (!cards && !got && !failed) out.textContent = '';
           cards?.forEach(c => c.finish());
         },
@@ -1005,8 +1005,8 @@ function wireSettings(root) {
 }
 
 // === DOM cleanup (X-injected labels) ===
-// X иногда инжектит локализованные плейсхолдеры рядом с твитом ("Перевести пост" в ru-UI,
-// "Translate post" в en-UI). Список расширяемый — добавлять локалью по мере обнаружения.
+// X sometimes injects localized placeholders next to a tweet ("Перевести пост" in the ru UI,
+// "Translate post" in the en UI). The list is extensible — add locales as they're found.
 const X_LEGACY_TRANSLATE_LABELS = new Set(['Перевести пост', 'Translate post']);
 function cleanupXLabels(root) {
   const spans = root.matches?.('span') ? [root] : [];
@@ -1017,10 +1017,10 @@ function cleanupXLabels(root) {
 }
 
 // === Observer + scheduler ===
-// Раньше каждая мутация (debounce 200 мс) запускала полный проход по документу:
-// все <article> и все <span>. На длинной ленте это тысячи узлов на каждый
-// подгруженный твит. Теперь обрабатываем только добавленные узлы; полный проход —
-// при старте и навигации, или если за один тик добавилось слишком много узлов.
+// Previously every mutation (200 ms debounce) triggered a full pass over the document:
+// all <article> and all <span> elements. On a long feed that's thousands of nodes per
+// loaded tweet. Now we process only the added nodes; a full pass happens
+// on startup and navigation, or if too many nodes were added in a single tick.
 const SCAN_DEBOUNCE_MS = 200;
 const MAX_INCREMENTAL_ROOTS = 60;
 let scanTimer = null;
@@ -1060,8 +1060,8 @@ function flushScan() {
     cleanupXLabels(root);
   }
   for (const a of articles) attachToTweet(a);
-  // findDmComposers пишет промахи в selector health — зовём только когда
-  // в добавленном есть поле ввода или мы в разделе сообщений.
+  // findDmComposers records misses in selector health — call it only when
+  // the added nodes contain an input field or we're in the Messages section.
   if (maybeDm) for (const dm of TTASelectors.findDmComposers(document)) attachToDmComposer(dm);
 }
 
@@ -1077,7 +1077,7 @@ function onMutations(records) {
   for (const m of records) {
     for (const n of m.addedNodes) {
       if (n.nodeType === 1) roots.push(n);
-      else if (n.parentElement) roots.push(n.parentElement); // текст дописали в уже вставленный узел
+      else if (n.parentElement) roots.push(n.parentElement); // text was appended to an already-inserted node
     }
   }
   if (roots.length) scheduleScan(roots);
