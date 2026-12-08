@@ -47,7 +47,7 @@ After every file change in the extension, click the reload icon on the TweAI car
 
 - Prettier handles formatting (`npm run format:fix` to apply). 100-col, single quotes, trailing commas, LF.
 - ESLint is intentionally light: it catches typos and unused vars but doesn't enforce style.
-- Comments: explain *why* something is non-obvious, not *what* the code does. Skip comments for code that reads cleanly on its own.
+- Comments: explain _why_ something is non-obvious, not _what_ the code does. Skip comments for code that reads cleanly on its own.
 - Language: code comments, commit messages and PR descriptions are in **English**. Some older files still have Russian comments; they will be translated in a separate follow-up PR. Don't add new Russian comments, and don't mix a translation pass into an unrelated change.
 - Files listed at the bottom of `.prettierignore` are not formatted yet. When you format one, do it in its own PR (no logic changes) and remove it from the list.
 
@@ -59,7 +59,7 @@ After every file change in the extension, click the reload icon on the TweAI car
 - `tests/helpers/dom.mjs` loads `selectors.js` + `content_script.js` into jsdom with an HTML fixture (`tweet({ handle, text, extra, social })`); call top-level functions with `run('extractTweetPayload(...)')`. Covers payload extraction (original / quote / repost / thread), incremental scanning, translation queue, cache pruning, error display.
 - `loadScripts(files, { body | html, url, local, sync, onMessage, getMessage })` in the same helper loads any list of scripts into jsdom with a fake `chrome.*` (storage answers both callbacks and promises; `dispatch(msg)` delivers a message to `runtime.onMessage` listeners). Used by `selectors.test.mjs` (every lookup at level 1 and its fallbacks), `ad-blocker.test.mjs`, `profile-scraper.test.mjs` and `options.test.mjs` (loads `options.html`, drives it through the DOM). Call `close()` at the end of a test: the scripts start intervals.
 
-The fixtures mimic X's markup only as far as `selectors.js` needs it — they catch regressions in *our* code, not X redesigns (use the health check for those). When you change behaviour, add or update a test; CI runs them on every PR.
+The fixtures mimic X's markup only as far as `selectors.js` needs it — they catch regressions in _our_ code, not X redesigns (use the health check for those). When you change behaviour, add or update a test; CI runs them on every PR.
 
 `npm run test:e2e` is the selector canary (Playwright, Chromium only; first run `npx playwright install chromium`). It builds `dist/`, loads it as an unpacked extension in headless Chromium and serves saved X pages from `tests/fixtures/x/` (timeline with a quote post, status thread, profile, DM) for `https://x.com/*`; AI providers are stubbed, everything else is blocked. Each page is checked as is (selectors resolve at level 1), with `data-testid` stripped (level 2) and with `data-testid` + `lang` stripped (level 3). `HEADED=1 npm run test:e2e` shows the browser. When X changes its markup, update the snapshots together with `selectors.js`. See [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#selector-canary) for the nightly live run.
 
@@ -74,7 +74,7 @@ If you touch DOM lookups on x.com, **add or update a strategy in `selectors.js`*
 3. then to structural selectors (level 3),
 4. records every call into a ring buffer in `chrome.storage.local.tta_selector_health`.
 
-This lets us tell *which* lookup broke after an X redesign without staring at silent failures.
+This lets us tell _which_ lookup broke after an X redesign without staring at silent failures.
 
 ## i18n
 
@@ -98,7 +98,7 @@ Providers retire models regularly. When changing defaults, check the provider's 
 ## Commits & PRs
 
 - One logical change per PR. If something feels like two PRs, it is.
-- Title imperative: "Add X" / "Fix Y" / "Refactor Z". Body explains *why*, not *what*.
+- Title imperative: "Add X" / "Fix Y" / "Refactor Z". Body explains _why_, not _what_.
 - For DOM changes, paste a screenshot of x.com before/after.
 - For provider/API changes, describe how you verified the wire format (DevTools Network screenshot is fine).
 - CI must be green (lint, format, test, build). Don't `--no-verify` past it; ask if the hook is wrong.

@@ -1,338 +1,1446 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title data-i18n="page_title">TweAI — Settings</title>
-  <link rel="stylesheet" href="options.css">
-  <link rel="stylesheet" href="styles.css">
-  <style>
-    body { min-width: 480px; }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-i18n="page_title">TweAI — Settings</title>
+    <link rel="stylesheet" href="options.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body {
+        min-width: 480px;
+      }
 
-    /* ── page title ─── */
-    .page-title { display:flex; align-items:center; gap:8px; margin-bottom:20px; }
-    .page-title-text { font-size:20px; font-weight:700; }
-    .page-title-sub  { font-size:13px; color:var(--muted); }
+      /* ── page title ─── */
+      .page-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+      }
+      .page-title-text {
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .page-title-sub {
+        font-size: 13px;
+        color: var(--muted);
+      }
 
-    /* ── cards layout ─── */
-    .cards-layout { display:flex; flex-direction:column; gap:10px; }
+      /* ── cards layout ─── */
+      .cards-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
 
-    .feat-card {
-      background:var(--panel); border:1px solid var(--border);
-      border-radius:14px;
-    }
-    .feat-card-main {
-      display:flex; align-items:center; gap:14px;
-      padding:16px;
-    }
-    .feat-card-icon { font-size:24px; flex-shrink:0; width:32px; text-align:center; line-height:1; }
-    .feat-card-icon svg { width:24px; height:24px; vertical-align:middle; }
-    .feat-card-body { flex:1; min-width:0; }
-    .feat-card-title { font-size:14px; font-weight:600; margin-bottom:2px; }
-    .feat-card-sub   { font-size:12px; color:var(--muted); }
-    .feat-card-sub.ok { color:var(--ok); }
-    .feat-card-sub.bad { color:var(--bad); }
+      .feat-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .feat-card-main {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 16px;
+      }
+      .feat-card-icon {
+        font-size: 24px;
+        flex-shrink: 0;
+        width: 32px;
+        text-align: center;
+        line-height: 1;
+      }
+      .feat-card-icon svg {
+        width: 24px;
+        height: 24px;
+        vertical-align: middle;
+      }
+      .feat-card-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .feat-card-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+      .feat-card-sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .feat-card-sub.ok {
+        color: var(--ok);
+      }
+      .feat-card-sub.bad {
+        color: var(--bad);
+      }
 
-    .feat-card-extra {
-      border-top:1px solid var(--border);
-      padding:12px 16px; display:flex; flex-direction:column; gap:8px;
-    }
-    .feat-card-extra label { margin:0; }
-    .feat-card-extra label > span { min-width:140px; }
+      .feat-card-extra {
+        border-top: 1px solid var(--border);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .feat-card-extra label {
+        margin: 0;
+      }
+      .feat-card-extra label > span {
+        min-width: 140px;
+      }
 
-    /* ── big toggle ─── */
-    .big-toggle {
-      width:52px; height:30px; background:#374151; border-radius:15px;
-      position:relative; cursor:pointer; border:none; flex-shrink:0; transition:.2s;
-    }
-    .big-toggle.on { background:#2563eb; }
-    .big-toggle::after {
-      content:''; position:absolute; width:24px; height:24px;
-      background:#fff; border-radius:50%; top:3px; left:3px;
-      transition:.2s; box-shadow:0 1px 4px rgba(0,0,0,.3);
-    }
-    .big-toggle.on::after { left:25px; }
-    .big-toggle:disabled { opacity:.4; cursor:not-allowed; }
+      /* ── big toggle ─── */
+      .big-toggle {
+        width: 52px;
+        height: 30px;
+        background: #374151;
+        border-radius: 15px;
+        position: relative;
+        cursor: pointer;
+        border: none;
+        flex-shrink: 0;
+        transition: 0.2s;
+      }
+      .big-toggle.on {
+        background: #2563eb;
+      }
+      .big-toggle::after {
+        content: '';
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        background: #fff;
+        border-radius: 50%;
+        top: 3px;
+        left: 3px;
+        transition: 0.2s;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      .big-toggle.on::after {
+        left: 25px;
+      }
+      .big-toggle:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
 
-    /* ── inline helpers ─── */
-    .get-key-link { font-size:11px; font-weight:600; color:#1DA1F2; text-decoration:none; margin-left:6px; opacity:.8; }
-    .get-key-link:hover { opacity:1; text-decoration:underline; }
-    .key-status { font-size:12px; min-height:16px; margin:2px 0 0; transition:color .2s; }
-    .provider-badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:99px; margin-left:6px; vertical-align:middle; }
-    .badge-free { background:#16a34a22; color:#16a34a; }
-    .badge-tos  { background:#dc262622; color:#dc2626; }
-    .tos-warn   { background:#7f1d1d22; border:1px solid #dc262644; border-radius:8px; padding:10px 12px; font-size:12px; color:#fca5a5; }
-    .row-btns   { display:flex; gap:8px; align-items:center; }
+      /* ── inline helpers ─── */
+      .get-key-link {
+        font-size: 11px;
+        font-weight: 600;
+        color: #1da1f2;
+        text-decoration: none;
+        margin-left: 6px;
+        opacity: 0.8;
+      }
+      .get-key-link:hover {
+        opacity: 1;
+        text-decoration: underline;
+      }
+      .key-status {
+        font-size: 12px;
+        min-height: 16px;
+        margin: 2px 0 0;
+        transition: color 0.2s;
+      }
+      .provider-badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 99px;
+        margin-left: 6px;
+        vertical-align: middle;
+      }
+      .badge-free {
+        background: #16a34a22;
+        color: #16a34a;
+      }
+      .badge-tos {
+        background: #dc262622;
+        color: #dc2626;
+      }
+      .tos-warn {
+        background: #7f1d1d22;
+        border: 1px solid #dc262644;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 12px;
+        color: #fca5a5;
+      }
+      .row-btns {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
 
-    /* ── provider tabs (inside card extra) ─── */
-    .tab-bar { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:12px; }
-    .tab-btn { background:none; border:none; border-bottom:2px solid transparent; padding:7px 14px; color:var(--muted); cursor:pointer; font-size:13px; font-weight:600; margin-bottom:-1px; transition:.15s; }
-    .tab-btn.active { color:var(--text); border-bottom-color:#1DA1F2; }
-    .tab-btn:hover:not(.active) { color:var(--text); }
-    .tab-badge { font-size:9px; font-weight:700; padding:1px 5px; border-radius:99px; margin-left:4px; vertical-align:middle; }
-    .tb-xai  { background:#a78bfa22; color:#a78bfa; }
-    .tb-free { background:#16a34a22; color:#16a34a; }
-    .provider-tab { display:none; }
-    .provider-tab.active { display:block; }
-    .model-refresh { flex:0 0 auto; padding:6px 10px; }
+      /* ── provider tabs (inside card extra) ─── */
+      .tab-bar {
+        display: flex;
+        gap: 0;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 12px;
+      }
+      .tab-btn {
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 7px 14px;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: -1px;
+        transition: 0.15s;
+      }
+      .tab-btn.active {
+        color: var(--text);
+        border-bottom-color: #1da1f2;
+      }
+      .tab-btn:hover:not(.active) {
+        color: var(--text);
+      }
+      .tab-badge {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 99px;
+        margin-left: 4px;
+        vertical-align: middle;
+      }
+      .tb-xai {
+        background: #a78bfa22;
+        color: #a78bfa;
+      }
+      .tb-free {
+        background: #16a34a22;
+        color: #16a34a;
+      }
+      .provider-tab {
+        display: none;
+      }
+      .provider-tab.active {
+        display: block;
+      }
+      .model-refresh {
+        flex: 0 0 auto;
+        padding: 6px 10px;
+      }
 
-    /* ── appearance preview ─── */
-    .ap-preview {
-      margin-top:14px; border:1px solid #1F2937; border-radius:12px;
-      background:#000; padding:14px; overflow:hidden;
-    }
-    .ap-preview-label {
-      font-size:10px; text-transform:uppercase; letter-spacing:.1em;
-      color:#374151; margin-bottom:10px;
-    }
-    .ap-tweet { display:flex; gap:10px; }
-    .ap-avatar {
-      width:36px; height:36px; border-radius:50%; background:#1a2432;
-      display:flex; align-items:center; justify-content:center;
-      font-size:18px; flex-shrink:0;
-    }
-    .ap-tweet-body { flex:1; min-width:0; }
-    .ap-tweet-meta { display:flex; gap:6px; align-items:baseline; margin-bottom:5px; }
-    .ap-tweet-name { font-size:13px; font-weight:700; color:#E5E7EB; }
-    .ap-tweet-handle { font-size:12px; color:#6B7280; }
-    .ap-tweet-text { font-size:14px; color:#E5E7EB; line-height:1.5; margin-bottom:2px; }
-    /* tta-row нужен flex */
-    .tta-row { display:flex; gap:8px; align-items:flex-start; margin-top:6px; }
+      /* ── appearance preview ─── */
+      .ap-preview {
+        margin-top: 14px;
+        border: 1px solid #1f2937;
+        border-radius: 12px;
+        background: #000;
+        padding: 14px;
+        overflow: hidden;
+      }
+      .ap-preview-label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #374151;
+        margin-bottom: 10px;
+      }
+      .ap-tweet {
+        display: flex;
+        gap: 10px;
+      }
+      .ap-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #1a2432;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+      }
+      .ap-tweet-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .ap-tweet-meta {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        margin-bottom: 5px;
+      }
+      .ap-tweet-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: #e5e7eb;
+      }
+      .ap-tweet-handle {
+        font-size: 12px;
+        color: #6b7280;
+      }
+      .ap-tweet-text {
+        font-size: 14px;
+        color: #e5e7eb;
+        line-height: 1.5;
+        margin-bottom: 2px;
+      }
+      /* tta-row нужен flex */
+      .tta-row {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        margin-top: 6px;
+      }
 
-    /* ── font picker ─── */
-    .font-picker { position:relative; flex:1; }
-    .font-picker-trigger {
-      width:100%; background:var(--bg); color:var(--text); border:1px solid #374151;
-      padding:6px 10px; border-radius:8px; font-size:13px; cursor:pointer;
-      display:flex; align-items:center; justify-content:space-between; gap:6px;
-      text-align:left;
-    }
-    .font-picker-trigger:hover { border-color:#4B5563; }
-    .font-picker-trigger .arrow { font-size:9px; color:var(--muted); flex-shrink:0; }
-    .font-picker-list {
-      position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:1000;
-      background:#1a2233; border:1px solid #374151; border-radius:10px;
-      overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.5);
-    }
-    .font-picker-list button {
-      display:block; width:100%; background:none; border:none; color:var(--text);
-      padding:9px 12px; font-size:13px; cursor:pointer; text-align:left;
-    }
-    .font-picker-list button:hover { background:#1F2937; }
-    .font-picker-list button.selected { color:#1DA1F2; }
+      /* ── font picker ─── */
+      .font-picker {
+        position: relative;
+        flex: 1;
+      }
+      .font-picker-trigger {
+        width: 100%;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid #374151;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        text-align: left;
+      }
+      .font-picker-trigger:hover {
+        border-color: #4b5563;
+      }
+      .font-picker-trigger .arrow {
+        font-size: 9px;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+      .font-picker-list {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        background: #1a2233;
+        border: 1px solid #374151;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+      .font-picker-list button {
+        display: block;
+        width: 100%;
+        background: none;
+        border: none;
+        color: var(--text);
+        padding: 9px 12px;
+        font-size: 13px;
+        cursor: pointer;
+        text-align: left;
+      }
+      .font-picker-list button:hover {
+        background: #1f2937;
+      }
+      .font-picker-list button.selected {
+        color: #1da1f2;
+      }
 
-    /* ── advanced section ─── */
-    .adv-section { margin-top:10px; }
-    .adv-section > summary {
-      cursor:pointer; font-size:13px; color:var(--muted);
-      padding:10px 14px; list-style:none;
-      background:var(--panel); border:1px solid var(--border); border-radius:10px;
-      display:flex; align-items:center; gap:6px;
-    }
-    .adv-section > summary::before { content:'▸'; font-size:10px; transition:.15s; }
-    .adv-section[open] > summary { border-radius:10px 10px 0 0; border-bottom-color:transparent; }
-    .adv-section[open] > summary::before { content:'▾'; }
-    .adv-section > summary:hover { color:var(--text); }
-    .adv-inner { border:1px solid var(--border); border-top:none; border-radius:0 0 10px 10px; padding:12px; background:var(--panel); }
-    .adv-inner section { border:none; background:rgba(255,255,255,.02); margin:0 0 10px; }
-    .adv-inner section:last-child { margin-bottom:0; }
+      /* ── advanced section ─── */
+      .adv-section {
+        margin-top: 10px;
+      }
+      .adv-section > summary {
+        cursor: pointer;
+        font-size: 13px;
+        color: var(--muted);
+        padding: 10px 14px;
+        list-style: none;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .adv-section > summary::before {
+        content: '▸';
+        font-size: 10px;
+        transition: 0.15s;
+      }
+      .adv-section[open] > summary {
+        border-radius: 10px 10px 0 0;
+        border-bottom-color: transparent;
+      }
+      .adv-section[open] > summary::before {
+        content: '▾';
+      }
+      .adv-section > summary:hover {
+        color: var(--text);
+      }
+      .adv-inner {
+        border: 1px solid var(--border);
+        border-top: none;
+        border-radius: 0 0 10px 10px;
+        padding: 12px;
+        background: var(--panel);
+      }
+      .adv-inner section {
+        border: none;
+        background: rgba(255, 255, 255, 0.02);
+        margin: 0 0 10px;
+      }
+      .adv-inner section:last-child {
+        margin-bottom: 0;
+      }
 
-    /* ── Onboarding overlay ─── */
-    .ob-overlay { position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:9999; display:flex; align-items:center; justify-content:center; animation:ob-fade .2s ease; }
-    @keyframes ob-fade { from { opacity:0; } to { opacity:1; } }
-    .ob-card { background:var(--card, #1e2732); border-radius:20px; padding:28px 32px; width:400px; max-width:calc(100vw - 40px); box-shadow:0 24px 60px rgba(0,0,0,.5); animation:ob-slide .25s ease; }
-    @keyframes ob-slide { from { transform:translateY(24px); opacity:0; } to { transform:translateY(0); opacity:1; } }
-    .ob-steps { display:flex; align-items:center; justify-content:center; gap:0; margin-bottom:28px; }
-    .ob-step { width:28px; height:28px; border-radius:50%; background:var(--border,#38444d); color:var(--muted,#8899a6); font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; transition:.2s; }
-    .ob-step.active { background:#1DA1F2; color:#fff; }
-    .ob-step.done   { background:#16a34a; color:#fff; }
-    .ob-step-line   { flex:1; height:2px; background:var(--border,#38444d); max-width:60px; }
-    .ob-card h2 { margin:0 0 6px; font-size:20px; }
-    .ob-card > p, .ob-pane > p { margin:0 0 18px; }
-    .ob-providers { display:flex; flex-direction:column; gap:6px; margin-bottom:4px; }
-    label.ob-provider-card { display:flex; flex-direction:row; align-items:center; gap:10px; border:1.5px solid var(--border,#1F2937); border-radius:10px; padding:10px 14px; cursor:pointer; transition:.15s; margin:0; }
-    label.ob-provider-card:hover { border-color:#1DA1F2; }
-    label.ob-provider-card.selected { border-color:#1DA1F2; background:rgba(29,161,242,.08); }
-    label.ob-provider-card input[type=radio] { display:none; }
-    label.ob-provider-card > span.ob-provider-icon { min-width:0; padding-top:0; width:20px; height:20px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
-    label.ob-provider-card > span.ob-provider-icon svg { width:18px; height:18px; fill:currentColor; }
-    label.ob-provider-card .ob-txt { display:flex; align-items:baseline; gap:6px; min-width:0; flex:1; }
-    label.ob-provider-card strong { font-size:13px; white-space:nowrap; }
-    label.ob-provider-card .ob-hint { font-size:11px; color:#9CA3AF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
-    label.ob-provider-card .ob-badge-free { font-size:9px; font-weight:700; padding:1px 5px; border-radius:99px; background:#16a34a22; color:#16a34a; white-space:nowrap; }
-    label.ob-provider-card .ob-badge-xai  { font-size:9px; font-weight:700; padding:1px 5px; border-radius:99px; background:#a78bfa22; color:#a78bfa; white-space:nowrap; }
-    .ob-card label > span { min-width:0; padding-top:0; }
-    .ob-key-row { margin-top:14px; }
-    .ob-key-row label { display:block; }
-    .ob-footer { display:flex; justify-content:space-between; align-items:center; margin-top:24px; gap:10px; }
-    .ob-footer.centered { justify-content:center; }
-    .ob-done-icon { font-size:52px; text-align:center; margin-bottom:12px; }
-    .ob-summary { font-size:13px; line-height:1.6; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
+      /* ── Onboarding overlay ─── */
+      .ob-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.65);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: ob-fade 0.2s ease;
+      }
+      @keyframes ob-fade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .ob-card {
+        background: var(--card, #1e2732);
+        border-radius: 20px;
+        padding: 28px 32px;
+        width: 400px;
+        max-width: calc(100vw - 40px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        animation: ob-slide 0.25s ease;
+      }
+      @keyframes ob-slide {
+        from {
+          transform: translateY(24px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+      .ob-steps {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+        margin-bottom: 28px;
+      }
+      .ob-step {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--border, #38444d);
+        color: var(--muted, #8899a6);
+        font-size: 12px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: 0.2s;
+      }
+      .ob-step.active {
+        background: #1da1f2;
+        color: #fff;
+      }
+      .ob-step.done {
+        background: #16a34a;
+        color: #fff;
+      }
+      .ob-step-line {
+        flex: 1;
+        height: 2px;
+        background: var(--border, #38444d);
+        max-width: 60px;
+      }
+      .ob-card h2 {
+        margin: 0 0 6px;
+        font-size: 20px;
+      }
+      .ob-card > p,
+      .ob-pane > p {
+        margin: 0 0 18px;
+      }
+      .ob-providers {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+      label.ob-provider-card {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        border: 1.5px solid var(--border, #1f2937);
+        border-radius: 10px;
+        padding: 10px 14px;
+        cursor: pointer;
+        transition: 0.15s;
+        margin: 0;
+      }
+      label.ob-provider-card:hover {
+        border-color: #1da1f2;
+      }
+      label.ob-provider-card.selected {
+        border-color: #1da1f2;
+        background: rgba(29, 161, 242, 0.08);
+      }
+      label.ob-provider-card input[type='radio'] {
+        display: none;
+      }
+      label.ob-provider-card > span.ob-provider-icon {
+        min-width: 0;
+        padding-top: 0;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      label.ob-provider-card > span.ob-provider-icon svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+      label.ob-provider-card .ob-txt {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+      }
+      label.ob-provider-card strong {
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      label.ob-provider-card .ob-hint {
+        font-size: 11px;
+        color: #9ca3af;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin: 0;
+      }
+      label.ob-provider-card .ob-badge-free {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 99px;
+        background: #16a34a22;
+        color: #16a34a;
+        white-space: nowrap;
+      }
+      label.ob-provider-card .ob-badge-xai {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 99px;
+        background: #a78bfa22;
+        color: #a78bfa;
+        white-space: nowrap;
+      }
+      .ob-card label > span {
+        min-width: 0;
+        padding-top: 0;
+      }
+      .ob-key-row {
+        margin-top: 14px;
+      }
+      .ob-key-row label {
+        display: block;
+      }
+      .ob-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 24px;
+        gap: 10px;
+      }
+      .ob-footer.centered {
+        justify-content: center;
+      }
+      .ob-done-icon {
+        font-size: 52px;
+        text-align: center;
+        margin-bottom: 12px;
+      }
+      .ob-summary {
+        font-size: 13px;
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="page-title">
+        <span class="page-title-text">TweAI</span>
+        <span class="page-title-sub" data-i18n="header_subtitle">Settings</span>
+      </div>
 
-    <div class="page-title">
-      <span class="page-title-text">TweAI</span>
-      <span class="page-title-sub" data-i18n="header_subtitle">Settings</span>
-    </div>
-
-    <!-- ── Cards ─────────────────────────────────────────────────────────── -->
-    <div class="cards-layout">
-
-      <!-- Card: провайдер -->
-      <div class="feat-card">
-        <div class="feat-card-main">
-          <div class="feat-card-icon" id="card-provider-icon">🔑</div>
-          <div class="feat-card-body">
-            <div class="feat-card-title" data-i18n="card_provider_title">AI Provider</div>
-            <div class="feat-card-sub" id="card-provider-sub" data-i18n="card_provider_sub_no_key">No API key</div>
-          </div>
-          <button class="btn" id="provider-toggle-btn" style="white-space:nowrap;" data-i18n="btn_configure">Configure</button>
-        </div>
-        <div class="feat-card-extra" id="provider-edit" style="display:none;">
-          <div class="tab-bar">
-            <button class="tab-btn active" data-tab="openai">OpenAI</button>
-            <button class="tab-btn" data-tab="grok">Grok <span class="tab-badge tb-xai">xAI</span></button>
-            <button class="tab-btn" data-tab="gemini">Gemini <span class="tab-badge tb-free">FREE</span></button>
-            <button class="tab-btn" data-tab="deepseek">DeepSeek</button>
-            <button class="tab-btn" data-tab="anthropic">Claude</button>
-            <button class="tab-btn" data-tab="custom" data-i18n="tab_custom">Custom</button>
-          </div>
-          <div class="provider-tab active" id="ptab-openai">
-            <label>
-              <span><span data-i18n="label_api_key">API key</span> <a href="https://platform.openai.com/api-keys" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-              <input type="password" id="apiKey" placeholder="sk-…"/>
-            </label>
-            <div id="testResult" class="key-status"></div>
-            <label><span data-i18n="label_model_translate">Model — Translate</span>
-              <select id="translateModel">
-                <option value="gpt-6-luna" selected>gpt-6-luna (cheap, fast)</option>
-                <option value="gpt-6.1-terra">gpt-6.1-terra</option>
-                <option value="gpt-6.2-sol">gpt-6.2-sol (balanced)</option>
-                <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-            <label><span data-i18n="label_model_explain">Model — Explain</span>
-              <select id="explainModel">
-                <option value="gpt-6-luna">gpt-6-luna (cheap, fast)</option>
-                <option value="gpt-6.1-terra">gpt-6.1-terra</option>
-                <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
-                <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-            <label><span data-i18n="label_model_reply">Model — Reply</span>
-              <select id="replyModel">
-                <option value="gpt-6-luna">gpt-6-luna (cheap, fast)</option>
-                <option value="gpt-6.1-terra">gpt-6.1-terra</option>
-                <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
-                <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="openai" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-          </div>
-          <div class="provider-tab" id="ptab-grok">
-            <label>
-              <span><span data-i18n="label_api_key">API key</span> <a href="https://console.x.ai" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-              <input type="password" id="grokApiKey" placeholder="xai-…"/>
-            </label>
-            <div id="testGrokResult" class="key-status"></div>
-            <label><span data-i18n="label_model">Model</span>
-              <select id="grokModel">
-                <option value="grok-4.3" selected>grok-4.3 (cheap)</option>
-                <option value="grok-4.6">grok-4.6</option>
-                <option value="grok-4.7">grok-4.7 (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="grok" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-          </div>
-          <div class="provider-tab" id="ptab-deepseek">
-            <label>
-              <span><span data-i18n="label_api_key">API key</span> <a href="https://platform.deepseek.com/api_keys" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-              <input type="password" id="deepseekApiKey" placeholder="sk-…"/>
-            </label>
-            <div id="testDeepseekResult" class="key-status"></div>
-            <label><span data-i18n="label_model">Model</span>
-              <select id="deepseekModel">
-                <option value="deepseek-flash" selected>deepseek-flash (cheap, fast)</option>
-                <option value="deepseek-v4-pro">deepseek-v4-pro (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="deepseek" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-          </div>
-          <div class="provider-tab" id="ptab-anthropic">
-            <label>
-              <span><span data-i18n="label_api_key">API key</span> <a href="https://platform.claude.com/settings/keys" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-              <input type="password" id="anthropicApiKey" placeholder="sk-ant-…"/>
-            </label>
-            <div id="testAnthropicResult" class="key-status"></div>
-            <label><span data-i18n="label_model">Model</span>
-              <select id="anthropicModel">
-                <option value="claude-haiku-5-5" selected>claude-haiku-5-5 (cheap, fast)</option>
-                <option value="claude-sonnet-5-5">claude-sonnet-5-5 (balanced)</option>
-                <option value="claude-opus-5-5">claude-opus-5-5 (best)</option>
-              </select>
-              <button type="button" class="btn model-refresh" data-provider="anthropic" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-          </div>
-          <div class="provider-tab" id="ptab-custom">
-            <p class="hint" data-i18n="custom_hint">Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once for access to this address.</p>
-            <label><span data-i18n="label_base_url">Base URL</span>
-              <input type="url" id="customBaseUrl" placeholder="https://openrouter.ai/api/v1"/>
-            </label>
-            <label><span data-i18n="label_api_key_optional">API key (optional)</span>
-              <input type="password" id="customApiKey" placeholder="sk-…"/>
-            </label>
-            <label><span data-i18n="label_model_id">Model id</span>
-              <input type="text" id="customModel" list="customModelList" placeholder="llama3.3"/>
-              <datalist id="customModelList"></datalist>
-              <button type="button" class="btn model-refresh" data-provider="custom" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
-            </label>
-            <div class="row-btns">
-              <button type="button" class="btn" id="customTest" data-i18n="btn_test_connection">Test connection</button>
+      <!-- ── Cards ─────────────────────────────────────────────────────────── -->
+      <div class="cards-layout">
+        <!-- Card: провайдер -->
+        <div class="feat-card">
+          <div class="feat-card-main">
+            <div class="feat-card-icon" id="card-provider-icon">🔑</div>
+            <div class="feat-card-body">
+              <div class="feat-card-title" data-i18n="card_provider_title">AI Provider</div>
+              <div
+                class="feat-card-sub"
+                id="card-provider-sub"
+                data-i18n="card_provider_sub_no_key"
+              >
+                No API key
+              </div>
             </div>
-            <div id="testCustomResult" class="key-status"></div>
+            <button
+              class="btn"
+              id="provider-toggle-btn"
+              style="white-space: nowrap"
+              data-i18n="btn_configure"
+            >
+              Configure
+            </button>
           </div>
-          <div class="provider-tab" id="ptab-gemini">
+          <div class="feat-card-extra" id="provider-edit" style="display: none">
+            <div class="tab-bar">
+              <button class="tab-btn active" data-tab="openai">OpenAI</button>
+              <button class="tab-btn" data-tab="grok">
+                Grok <span class="tab-badge tb-xai">xAI</span>
+              </button>
+              <button class="tab-btn" data-tab="gemini">
+                Gemini <span class="tab-badge tb-free">FREE</span>
+              </button>
+              <button class="tab-btn" data-tab="deepseek">DeepSeek</button>
+              <button class="tab-btn" data-tab="anthropic">Claude</button>
+              <button class="tab-btn" data-tab="custom" data-i18n="tab_custom">Custom</button>
+            </div>
+            <div class="provider-tab active" id="ptab-openai">
+              <label>
+                <span
+                  ><span data-i18n="label_api_key">API key</span>
+                  <a
+                    href="https://platform.openai.com/api-keys"
+                    target="_blank"
+                    class="get-key-link"
+                    data-i18n="link_get_key"
+                    >Get key →</a
+                  ></span
+                >
+                <input type="password" id="apiKey" placeholder="sk-…" />
+              </label>
+              <div id="testResult" class="key-status"></div>
+              <label
+                ><span data-i18n="label_model_translate">Model — Translate</span>
+                <select id="translateModel">
+                  <option value="gpt-6-luna" selected>gpt-6-luna (cheap, fast)</option>
+                  <option value="gpt-6.1-terra">gpt-6.1-terra</option>
+                  <option value="gpt-6.2-sol">gpt-6.2-sol (balanced)</option>
+                  <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="openai"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+              <label
+                ><span data-i18n="label_model_explain">Model — Explain</span>
+                <select id="explainModel">
+                  <option value="gpt-6-luna">gpt-6-luna (cheap, fast)</option>
+                  <option value="gpt-6.1-terra">gpt-6.1-terra</option>
+                  <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
+                  <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="openai"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+              <label
+                ><span data-i18n="label_model_reply">Model — Reply</span>
+                <select id="replyModel">
+                  <option value="gpt-6-luna">gpt-6-luna (cheap, fast)</option>
+                  <option value="gpt-6.1-terra">gpt-6.1-terra</option>
+                  <option value="gpt-6.2-sol" selected>gpt-6.2-sol (balanced)</option>
+                  <option value="gpt-6.2-astra">gpt-6.2-astra (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="openai"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+            </div>
+            <div class="provider-tab" id="ptab-grok">
+              <label>
+                <span
+                  ><span data-i18n="label_api_key">API key</span>
+                  <a
+                    href="https://console.x.ai"
+                    target="_blank"
+                    class="get-key-link"
+                    data-i18n="link_get_key"
+                    >Get key →</a
+                  ></span
+                >
+                <input type="password" id="grokApiKey" placeholder="xai-…" />
+              </label>
+              <div id="testGrokResult" class="key-status"></div>
+              <label
+                ><span data-i18n="label_model">Model</span>
+                <select id="grokModel">
+                  <option value="grok-4.3" selected>grok-4.3 (cheap)</option>
+                  <option value="grok-4.6">grok-4.6</option>
+                  <option value="grok-4.7">grok-4.7 (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="grok"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+            </div>
+            <div class="provider-tab" id="ptab-deepseek">
+              <label>
+                <span
+                  ><span data-i18n="label_api_key">API key</span>
+                  <a
+                    href="https://platform.deepseek.com/api_keys"
+                    target="_blank"
+                    class="get-key-link"
+                    data-i18n="link_get_key"
+                    >Get key →</a
+                  ></span
+                >
+                <input type="password" id="deepseekApiKey" placeholder="sk-…" />
+              </label>
+              <div id="testDeepseekResult" class="key-status"></div>
+              <label
+                ><span data-i18n="label_model">Model</span>
+                <select id="deepseekModel">
+                  <option value="deepseek-flash" selected>deepseek-flash (cheap, fast)</option>
+                  <option value="deepseek-v4-pro">deepseek-v4-pro (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="deepseek"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+            </div>
+            <div class="provider-tab" id="ptab-anthropic">
+              <label>
+                <span
+                  ><span data-i18n="label_api_key">API key</span>
+                  <a
+                    href="https://platform.claude.com/settings/keys"
+                    target="_blank"
+                    class="get-key-link"
+                    data-i18n="link_get_key"
+                    >Get key →</a
+                  ></span
+                >
+                <input type="password" id="anthropicApiKey" placeholder="sk-ant-…" />
+              </label>
+              <div id="testAnthropicResult" class="key-status"></div>
+              <label
+                ><span data-i18n="label_model">Model</span>
+                <select id="anthropicModel">
+                  <option value="claude-haiku-5-5" selected>claude-haiku-5-5 (cheap, fast)</option>
+                  <option value="claude-sonnet-5-5">claude-sonnet-5-5 (balanced)</option>
+                  <option value="claude-opus-5-5">claude-opus-5-5 (best)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="anthropic"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+            </div>
+            <div class="provider-tab" id="ptab-custom">
+              <p class="hint" data-i18n="custom_hint">
+                Any OpenAI-compatible API: OpenRouter (https://openrouter.ai/api/v1), Ollama
+                (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1). Chrome asks once
+                for access to this address.
+              </p>
+              <label
+                ><span data-i18n="label_base_url">Base URL</span>
+                <input type="url" id="customBaseUrl" placeholder="https://openrouter.ai/api/v1" />
+              </label>
+              <label
+                ><span data-i18n="label_api_key_optional">API key (optional)</span>
+                <input type="password" id="customApiKey" placeholder="sk-…" />
+              </label>
+              <label
+                ><span data-i18n="label_model_id">Model id</span>
+                <input type="text" id="customModel" list="customModelList" placeholder="llama3.3" />
+                <datalist id="customModelList"></datalist>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="custom"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+              <div class="row-btns">
+                <button type="button" class="btn" id="customTest" data-i18n="btn_test_connection">
+                  Test connection
+                </button>
+              </div>
+              <div id="testCustomResult" class="key-status"></div>
+            </div>
+            <div class="provider-tab" id="ptab-gemini">
+              <label>
+                <span
+                  ><span data-i18n="label_api_key">API key</span>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    class="get-key-link"
+                    data-i18n="link_get_key"
+                    >Get key →</a
+                  ></span
+                >
+                <input type="password" id="geminiApiKey" placeholder="AIza…" />
+              </label>
+              <div id="testGeminiResult" class="key-status"></div>
+              <label
+                ><span data-i18n="label_model">Model</span>
+                <select id="geminiModel">
+                  <option value="gemini-3.5-flash-lite" selected>
+                    gemini-3.5-flash-lite (cheap, fast)
+                  </option>
+                  <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash (best stable)</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn model-refresh"
+                  data-provider="gemini"
+                  data-i18n-title="btn_refresh_models_title"
+                  title="Load the model list from the provider"
+                >
+                  ↻
+                </button>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card: перевод -->
+        <div class="feat-card">
+          <div class="feat-card-main">
+            <div class="feat-card-icon">🌐</div>
+            <div class="feat-card-body">
+              <div class="feat-card-title" data-i18n="card_translate_title">Translate tweets</div>
+              <div class="feat-card-sub" id="card-translate-sub" data-i18n="card_translate_sub">
+                Automatically in the timeline
+              </div>
+            </div>
+            <button class="big-toggle" id="toggle-translate"></button>
+          </div>
+          <div class="feat-card-extra" id="translate-extra" style="display: none">
             <label>
-              <span><span data-i18n="label_api_key">API key</span> <a href="https://aistudio.google.com/app/apikey" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-              <input type="password" id="geminiApiKey" placeholder="AIza…"/>
-            </label>
-            <div id="testGeminiResult" class="key-status"></div>
-            <label><span data-i18n="label_model">Model</span>
-              <select id="geminiModel">
-                <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (cheap, fast)</option>
-                <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash (best stable)</option>
+              <span data-i18n="label_translate_to">Translate to</span>
+              <select id="targetLanguage">
+                <option value="auto" data-i18n="lang_auto">Browser language (auto)</option>
+                <option value="en">English</option>
+                <option value="zh">中文 (Chinese)</option>
+                <option value="es">Español</option>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="ar">العربية</option>
+                <option value="ru">Русский</option>
+                <option value="pt">Português</option>
+                <option value="fr">Français</option>
+                <option value="de">Deutsch</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+                <option value="it">Italiano</option>
+                <option value="th">ไทย</option>
+                <option value="tr">Türkçe</option>
+                <option value="id">Bahasa Indonesia</option>
+                <option value="vi">Tiếng Việt</option>
+                <option value="pl">Polski</option>
+                <option value="nl">Nederlands</option>
+                <option value="uk">Українська</option>
               </select>
-              <button type="button" class="btn model-refresh" data-provider="gemini" data-i18n-title="btn_refresh_models_title" title="Load the model list from the provider">↻</button>
             </label>
+          </div>
+          <!-- hidden for save/load compat -->
+          <input type="checkbox" id="autoTranslateTweets" hidden />
+        </div>
+
+        <!-- Card: AI-помощник -->
+        <div class="feat-card">
+          <div class="feat-card-main">
+            <div class="feat-card-icon">🤖</div>
+            <div class="feat-card-body">
+              <div class="feat-card-title" data-i18n="card_ai_title">AI Assistant</div>
+              <div class="feat-card-sub" data-i18n="card_ai_sub">
+                Replies and tweet explanations
+              </div>
+            </div>
+          </div>
+          <div class="feat-card-extra">
+            <label>
+              <span data-i18n="label_persona">Persona</span>
+              <select id="persona">
+                <!-- populated from TTA_LIST_PERSONAS -->
+              </select>
+            </label>
+            <div id="persona-hint" class="hint" style="padding-left: 2px; min-height: 14px"></div>
+            <label>
+              <span data-i18n="label_reply_variants">Reply drafts at once</span>
+              <select id="replyVariants">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            <div class="hint" style="padding-left: 2px" data-i18n="reply_variants_hint">
+              More than one: pick the best draft. Each draft is a separate AI call and counts toward
+              the daily limit.
+            </div>
+          </div>
+        </div>
+
+        <!-- Card: реклама -->
+        <div class="feat-card">
+          <div class="feat-card-main">
+            <div class="feat-card-icon">🚫</div>
+            <div class="feat-card-body">
+              <div class="feat-card-title" data-i18n="card_ad_title">Block ads</div>
+              <div class="feat-card-sub" data-i18n="card_ad_sub">Hide promoted posts</div>
+            </div>
+            <button class="big-toggle" id="toggle-ad"></button>
+          </div>
+          <div class="feat-card-extra" id="ad-extra" style="display: none">
+            <div class="tos-warn" id="adTosWarn" data-i18n-html="ad_tos_warn_html">
+              ⚠️ <b>Heads-up:</b> blocking promoted posts violates the
+              <a href="https://x.com/en/tos" target="_blank" style="color: #fca5a5">X ToS</a>. Use
+              at your own risk.
+            </div>
+            <label>
+              <span data-i18n="label_mode">Mode</span>
+              <select id="adMode">
+                <option value="remove" data-i18n="ad_mode_remove">Remove fully</option>
+                <option value="message" data-i18n="ad_mode_message">Show placeholder</option>
+                <option value="chill" data-i18n="ad_mode_chill">Chill mode (cats 🐱)</option>
+              </select>
+            </label>
+            <label class="row">
+              <input type="checkbox" id="adPanel" />
+              <span data-i18n="ad_floating_panel">Floating counter panel</span>
+            </label>
+            <div class="hint">
+              <span data-i18n="ad_blocked_label">Blocked:</span> <b id="adCount">0</b> &nbsp;<span
+                id="adLast"
+                >—</span
+              >
+            </div>
+            <div class="row-btns">
+              <button id="adRefresh" class="btn" data-i18n="btn_refresh">Refresh</button>
+              <button id="adSave" class="btn primary" data-i18n="btn_save">Save</button>
+            </div>
+          </div>
+          <input type="checkbox" id="adEnabled" hidden />
+        </div>
+
+        <!-- Card: внешний вид -->
+        <div class="feat-card">
+          <div class="feat-card-main">
+            <div class="feat-card-icon">🎨</div>
+            <div class="feat-card-body">
+              <div class="feat-card-title" data-i18n="card_appearance_title">Appearance</div>
+              <div class="feat-card-sub" data-i18n="card_appearance_sub">
+                Font and background of AI blocks
+              </div>
+            </div>
+          </div>
+          <div class="feat-card-extra">
+            <label>
+              <span data-i18n="label_font">Font</span>
+              <div class="font-picker">
+                <button type="button" class="font-picker-trigger" id="fontPickerTrigger">
+                  <span id="fontPickerCurrent" data-i18n="font_system">System UI</span>
+                  <span class="arrow">▾</span>
+                </button>
+                <div class="font-picker-list" id="fontPickerList" hidden></div>
+              </div>
+            </label>
+            <select id="fontFamily" hidden>
+              <option
+                value="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+                data-i18n="font_system"
+              >
+                System UI
+              </option>
+              <option value="Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial">
+                Inter
+              </option>
+              <option value="Roboto, system-ui, -apple-system, Segoe UI, Helvetica, Arial">
+                Roboto
+              </option>
+              <option value="Helvetica, Arial, sans-serif">Helvetica / Arial</option>
+              <option value="Georgia, serif">Georgia</option>
+              <option value="Courier New, monospace">Courier New</option>
+            </select>
+            <label>
+              <span data-i18n="label_text_color">Text color</span>
+              <input type="color" id="fontColor" value="#D1D5DB" />
+            </label>
+            <label>
+              <span data-i18n="label_block_bg">Block background</span>
+              <select id="bgStyle">
+                <option value="transparent" data-i18n="bg_transparent">Transparent</option>
+                <option value="subtle" data-i18n="bg_subtle">Subtle</option>
+              </select>
+            </label>
+
+            <!-- Live preview -->
+            <div class="ap-preview">
+              <div class="ap-preview-label" data-i18n="preview_label">Preview</div>
+              <div class="ap-tweet">
+                <div class="ap-avatar">🐦</div>
+                <div class="ap-tweet-body">
+                  <div class="ap-tweet-meta">
+                    <span class="ap-tweet-name" data-i18n="preview_name">Tech Guy</span>
+                    <span class="ap-tweet-handle" data-i18n="preview_handle_meta"
+                      >@techguy · 2m</span
+                    >
+                  </div>
+                  <div class="ap-tweet-text" data-i18n="preview_text">
+                    Just shipped something wild. You'll see soon 🚀
+                  </div>
+                  <div class="tta-translation bg-transparent" id="preview-tta-block">
+                    <div class="tta-row">
+                      <span class="tta-planet">🌐</span>
+                      <div class="tta-translation-text" data-i18n="preview_translated">
+                        Just shipped something wild. You'll see soon 🚀
+                      </div>
+                    </div>
+                    <div class="tta-submenu" style="margin-top: 8px">
+                      <div class="tta-explain-title" data-i18n="preview_explain_title">
+                        🤖 Explanation
+                      </div>
+                      <div class="tta-explain-body" data-i18n="preview_explain_body">
+                        Author teases an upcoming release. Tone: optimistic.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+      <!-- /cards-layout -->
 
-      <!-- Card: перевод -->
-      <div class="feat-card">
-        <div class="feat-card-main">
-          <div class="feat-card-icon">🌐</div>
-          <div class="feat-card-body">
-            <div class="feat-card-title" data-i18n="card_translate_title">Translate tweets</div>
-            <div class="feat-card-sub" id="card-translate-sub" data-i18n="card_translate_sub">Automatically in the timeline</div>
-          </div>
-          <button class="big-toggle" id="toggle-translate"></button>
+      <!-- ── Advanced settings ──────────────────────────────────────── -->
+      <details class="adv-section">
+        <summary data-i18n="adv_section_title">⚙️ Advanced settings</summary>
+        <div class="adv-inner">
+          <!-- 1. Who does what -->
+          <section>
+            <h2 data-i18n="section_routing_title">🎯 Who does what</h2>
+            <p class="hint" data-i18n="section_routing_hint">Pick an AI provider per task.</p>
+            <label>
+              <span data-i18n="label_task_translate">Translate tweets</span>
+              <select id="translateAiProvider">
+                <option value="gemini" data-i18n="provider_gemini_free">Gemini (free)</option>
+                <option value="openai">OpenAI</option>
+                <option value="grok">Grok</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="anthropic">Claude (Anthropic)</option>
+                <option value="custom" data-i18n="provider_custom">
+                  Custom (OpenAI-compatible)
+                </option>
+              </select>
+            </label>
+            <label>
+              <span data-i18n="label_task_explain">Explain tweet</span>
+              <select id="explainProvider">
+                <option value="openai">OpenAI</option>
+                <option value="grok">Grok</option>
+                <option value="gemini">Gemini</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="anthropic">Claude (Anthropic)</option>
+                <option value="custom" data-i18n="provider_custom">
+                  Custom (OpenAI-compatible)
+                </option>
+              </select>
+            </label>
+            <label>
+              <span data-i18n="label_task_reply">AI replies</span>
+              <select id="replyProvider">
+                <option value="openai">OpenAI</option>
+                <option value="grok">Grok</option>
+                <option value="gemini">Gemini</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="anthropic">Claude (Anthropic)</option>
+                <option value="custom" data-i18n="provider_custom">
+                  Custom (OpenAI-compatible)
+                </option>
+              </select>
+            </label>
+          </section>
+
+          <!-- 2. Personas + per-account rules -->
+          <section>
+            <h2 data-i18n="section_personas_title">👥 My personas</h2>
+            <div id="customPersonasList"></div>
+            <details id="customPersonaForm">
+              <summary data-i18n="btn_create_persona">+ Create a persona</summary>
+              <label
+                ><span data-i18n="label_name">Name</span
+                ><input
+                  type="text"
+                  id="cpLabel"
+                  data-i18n-placeholder="ph_persona_name"
+                  placeholder="My style"
+                  maxlength="40"
+              /></label>
+              <label
+                ><span data-i18n="label_style_prompt">Style description</span
+                ><textarea
+                  id="cpPrompt"
+                  rows="4"
+                  data-i18n-placeholder="ph_persona_prompt"
+                  placeholder="Write like…"
+                ></textarea>
+              </label>
+              <button id="cpAdd" class="btn primary" data-i18n="btn_add">Add</button>
+            </details>
+            <hr style="border: none; border-top: 1px solid var(--border); margin: 12px 0" />
+            <p class="hint" data-i18n="section_account_rules_hint">
+              Different X accounts can use different personas. If no rule matches, the default
+              persona is used.
+            </p>
+            <div id="accountPrefsList"></div>
+            <details>
+              <summary data-i18n="btn_add_account_rule">+ Add a per-account rule</summary>
+              <label
+                ><span data-i18n="label_handle">Handle (with @)</span
+                ><input
+                  type="text"
+                  id="apHandle"
+                  data-i18n-placeholder="ph_handle"
+                  placeholder="@yourhandle"
+                  maxlength="20"
+              /></label>
+              <label
+                ><span data-i18n="label_persona">Persona</span
+                ><select id="apPersona"></select
+              ></label>
+              <button id="apAdd" class="btn primary" data-i18n="btn_add">Add</button>
+            </details>
+          </section>
+
+          <!-- 3. Spending limit -->
+          <section>
+            <h2 data-i18n="section_budget_title">💰 Spending limit</h2>
+            <label>
+              <span
+                ><span data-i18n="label_daily_tokens">Tokens per day</span>
+                <span class="hint" style="display: inline" data-i18n="budget_unlimited_hint"
+                  >(0 = unlimited)</span
+                ></span
+              >
+              <input type="number" id="dailyTokenBudget" min="0" step="1000" placeholder="0" />
+            </label>
+            <div id="usagePanel" class="hint" style="margin-top: 6px">—</div>
+            <button
+              id="usageReset"
+              class="btn"
+              style="margin-top: 8px"
+              data-i18n="btn_reset_counter"
+            >
+              ↺ Reset counter
+            </button>
+          </section>
+
+          <!-- 3b. Storage -->
+          <section>
+            <h2 data-i18n="section_storage_title">🔒 Where settings are stored</h2>
+            <label class="row">
+              <input type="checkbox" id="syncSettings" checked />
+              <span data-i18n="label_sync_settings">Sync settings through my Google account</span>
+            </label>
+            <p class="hint" data-i18n="storage_hint">
+              Off: everything stays on this device only (also lifts Chrome's sync size limit, useful
+              for long custom personas). Turning it off removes TweAI settings from Chrome sync, so
+              your other devices lose them.
+            </p>
+            <label class="row">
+              <input type="checkbox" id="syncSecrets" />
+              <span data-i18n="label_sync_secrets">Sync API keys across my Chrome profiles</span>
+            </label>
+            <p class="hint" data-i18n="sync_secrets_hint">
+              Off (default): API keys and tokens stay in this device's local storage and never leave
+              it. On: they are also copied to Chrome sync. Turning it off removes them from Chrome
+              sync, so other devices that relied on sync must enter them again.
+            </p>
+            <div id="secretsNotice" class="hint" hidden>
+              <span data-i18n="secrets_notice"
+                >New in this version: API keys are now kept on this device by default. Your keys
+                were already syncing, so "Sync API keys" was turned on to keep things working as
+                before. Turn it off to keep keys on this device only.</span
+              >
+              <button id="secretsNoticeOk" class="btn" data-i18n="btn_got_it">Got it</button>
+            </div>
+            <div id="storageError" class="hint" style="color: var(--bad)" hidden></div>
+          </section>
+
+          <!-- 4. For developers -->
+          <details class="adv-section" style="margin-top: 0">
+            <summary style="border-radius: 8px; font-size: 12px" data-i18n="section_dev_title">
+              🛠 For developers
+            </summary>
+            <div class="adv-inner" style="border-radius: 0 0 8px 8px">
+              <section>
+                <h2>
+                  <span data-i18n="section_mcp_title">⚡ MCP Gateway</span>
+                  <span
+                    class="hint"
+                    style="font-size: 11px; font-weight: 400"
+                    data-i18n="section_optional_label"
+                    >(optional)</span
+                  >
+                </h2>
+                <p class="hint" data-i18n="section_mcp_hint">
+                  Local proxy for stable access to X data.
+                </p>
+                <label
+                  ><span data-i18n="label_url">URL</span
+                  ><input type="text" id="mcpUrl" placeholder="http://127.0.0.1:3847"
+                /></label>
+                <label
+                  ><span data-i18n="label_token">Token</span
+                  ><input type="password" id="mcpToken" placeholder="MCP_TOKEN"
+                /></label>
+                <div class="row-btns">
+                  <button id="mcpTest" class="btn" data-i18n="btn_test">Test</button>
+                  <span id="mcpStatus" class="hint" style="align-self: center"></span>
+                </div>
+              </section>
+
+              <section>
+                <h2 data-i18n="section_gtranslate_title">🌐 Google Translate</h2>
+                <p class="hint" data-i18n="section_gtranslate_hint">
+                  Alternative to AI translation — cheaper at scale.
+                </p>
+                <label
+                  ><span data-i18n="label_use">Use</span>
+                  <select id="translationProvider">
+                    <option value="openai" data-i18n="gtranslate_openai_default">
+                      OpenAI (AI, default)
+                    </option>
+                    <option value="google" data-i18n="gtranslate_google_api">
+                      Google Translate API
+                    </option>
+                  </select>
+                </label>
+                <label
+                  ><span data-i18n="label_google_api_key">Google API key</span>
+                  <input type="password" id="googleApiKey" placeholder="AIza…" />
+                </label>
+              </section>
+
+              <section>
+                <h2 data-i18n="section_diag_title">🩺 Diagnostics</h2>
+                <button id="healthRun" class="btn primary" data-i18n="btn_run_health">
+                  Run health check
+                </button>
+                <div id="healthResult"></div>
+                <button id="diagExport" class="btn" data-i18n="btn_export_report">
+                  Export report for an issue
+                </button>
+                <div class="hint muted" data-i18n="diag_export_hint">
+                  Copies a report to the clipboard and downloads it. Contains versions, provider
+                  names, the last health check and selector statistics. No API keys, tokens, URLs or
+                  tweet text.
+                </div>
+                <div id="diagExportStatus" class="hint" role="status"></div>
+              </section>
+            </div>
+          </details>
         </div>
-        <div class="feat-card-extra" id="translate-extra" style="display:none;">
+      </details>
+
+      <div class="buttons" style="margin-top: 14px">
+        <button id="save" class="btn success" data-i18n="btn_save">Save</button>
+        <button id="reset" class="btn" data-i18n="btn_reset">Reset</button>
+      </div>
+    </div>
+    <!-- /wrap -->
+
+    <!-- ── Onboarding overlay ─────────────────────────────────────────────── -->
+    <div
+      id="tta-onboarding"
+      class="ob-overlay"
+      style="display: none"
+      role="dialog"
+      aria-modal="true"
+      data-i18n-aria-label="onboarding_aria"
+      aria-label="TweAI setup"
+    >
+      <div class="ob-card">
+        <div class="ob-steps">
+          <span class="ob-step active" id="ob-dot-1">1</span>
+          <span class="ob-step-line"></span>
+          <span class="ob-step" id="ob-dot-2">2</span>
+          <span class="ob-step-line"></span>
+          <span class="ob-step" id="ob-dot-3">3</span>
+        </div>
+        <div class="ob-pane" id="ob-pane-1">
+          <h2 data-i18n="ob_provider_h">Choose your AI provider</h2>
+          <p class="hint" data-i18n="ob_provider_hint">
+            Paste your key — we'll verify it automatically.
+          </p>
+          <div class="ob-providers">
+            <label class="ob-provider-card" data-provider="openai">
+              <input type="radio" name="ob-provider" value="openai" />
+              <span class="ob-provider-icon"
+                ><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                  <path
+                    d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9 6.07 6.07 0 0 0-4.56-2.02 6.06 6.06 0 0 0-5.78 4.2 5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .75 7.09 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A6.06 6.06 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zM13.26 22.5a4.49 4.49 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .4-.68V11.6l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.5 4.1zM3.6 18.37a4.47 4.47 0 0 1-.53-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95A4.5 4.5 0 0 1 3.6 18.37zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 13.9A4.5 4.5 0 0 1 2.34 7.9zm16.6 3.86-5.83-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.67zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86 6.29 11.7a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.79.79 0 0 0-.4.68v6.72zm1.1-2.37 2.6-1.5 2.61 1.5v2.99l-2.6 1.5-2.61-1.5V10.5z"
+                  /></svg
+              ></span>
+              <div class="ob-txt">
+                <strong>OpenAI</strong
+                ><span class="ob-hint" data-i18n="ob_openai_hint">GPT-6 · solid default</span>
+              </div>
+            </label>
+            <label class="ob-provider-card" data-provider="grok">
+              <input type="radio" name="ob-provider" value="grok" />
+              <span class="ob-provider-icon"
+                ><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                  <path
+                    d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+                  /></svg
+              ></span>
+              <div class="ob-txt">
+                <strong>Grok</strong><span class="ob-badge-xai">xAI</span
+                ><span class="ob-hint" data-i18n="ob_grok_hint">Minimal censorship</span>
+              </div>
+            </label>
+            <label class="ob-provider-card" data-provider="gemini">
+              <input type="radio" name="ob-provider" value="gemini" />
+              <span class="ob-provider-icon"
+                ><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: none">
+                  <defs>
+                    <linearGradient id="gem-g" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#4285F4" />
+                      <stop offset="50%" stop-color="#9B72CB" />
+                      <stop offset="100%" stop-color="#EA4335" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    fill="url(#gem-g)"
+                    d="M12 2c0 0 1.8 6.36 5.66 8.34C15.68 12.32 12 22 12 22c0 0-1.8-6.36-5.66-8.34C8.32 11.68 12 2 12 2z"
+                  />
+                  <path
+                    fill="url(#gem-g)"
+                    d="M12 2c0 0 6.36 1.8 8.34 5.66C18.32 9.68 22 12 22 12c0 0-6.36 1.8-8.34 5.66C11.68 15.68 2 12 2 12c0 0 6.36-1.8 8.34-5.66C12.32 8.32 12 2 12 2z"
+                    opacity=".7"
+                  /></svg
+              ></span>
+              <div class="ob-txt">
+                <strong>Gemini</strong><span class="ob-badge-free">FREE</span
+                ><span class="ob-hint" data-i18n="ob_gemini_hint">1M free tokens/day</span>
+              </div>
+            </label>
+          </div>
+          <div class="ob-key-row" id="ob-key-row" style="display: none">
+            <label>
+              <span id="ob-key-label"
+                ><span data-i18n="label_api_key">API key</span>
+                <a
+                  id="ob-get-key"
+                  href="#"
+                  target="_blank"
+                  class="get-key-link"
+                  data-i18n="link_get_key"
+                  >Get key →</a
+                ></span
+              >
+              <input
+                type="password"
+                id="ob-apiKey"
+                data-i18n-placeholder="ph_ob_key"
+                placeholder="Paste key…"
+                autocomplete="off"
+              />
+            </label>
+            <span id="ob-key-status" class="hint key-status"></span>
+          </div>
+          <div class="ob-footer">
+            <button class="btn" id="ob-skip" data-i18n="btn_skip_all">Skip everything</button>
+            <button class="btn primary" id="ob-next-1" disabled data-i18n="btn_next">Next →</button>
+          </div>
+        </div>
+        <div class="ob-pane" id="ob-pane-2" style="display: none">
+          <h2 data-i18n="ob_lang_h">Translation language</h2>
+          <p class="hint" data-i18n="ob_lang_hint">
+            Which language should tweets be translated to by default?
+          </p>
           <label>
-            <span data-i18n="label_translate_to">Translate to</span>
-            <select id="targetLanguage">
+            <span data-i18n="label_target_lang">Target language</span>
+            <select id="ob-lang">
               <option value="auto" data-i18n="lang_auto">Browser language (auto)</option>
               <option value="en">English</option>
-              <option value="zh">中文 (Chinese)</option>
+              <option value="zh">中文</option>
               <option value="es">Español</option>
-              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="hi">हिन्दी</option>
               <option value="ar">العربية</option>
               <option value="ru">Русский</option>
               <option value="pt">Português</option>
@@ -350,367 +1458,24 @@
               <option value="uk">Українська</option>
             </select>
           </label>
-        </div>
-        <!-- hidden for save/load compat -->
-        <input type="checkbox" id="autoTranslateTweets" hidden/>
-      </div>
-
-      <!-- Card: AI-помощник -->
-      <div class="feat-card">
-        <div class="feat-card-main">
-          <div class="feat-card-icon">🤖</div>
-          <div class="feat-card-body">
-            <div class="feat-card-title" data-i18n="card_ai_title">AI Assistant</div>
-            <div class="feat-card-sub" data-i18n="card_ai_sub">Replies and tweet explanations</div>
+          <div class="ob-footer">
+            <button class="btn" id="ob-back-2" data-i18n="btn_back">← Back</button>
+            <button class="btn primary" id="ob-next-2" data-i18n="btn_next">Next →</button>
           </div>
         </div>
-        <div class="feat-card-extra">
-          <label>
-            <span data-i18n="label_persona">Persona</span>
-            <select id="persona"><!-- populated from TTA_LIST_PERSONAS --></select>
-          </label>
-          <div id="persona-hint" class="hint" style="padding-left:2px;min-height:14px;"></div>
-          <label>
-            <span data-i18n="label_reply_variants">Reply drafts at once</span>
-            <select id="replyVariants">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-            </select>
-          </label>
-          <div class="hint" style="padding-left:2px;" data-i18n="reply_variants_hint">More than one: pick the best draft. Each draft is a separate AI call and counts toward the daily limit.</div>
-        </div>
-      </div>
-
-      <!-- Card: реклама -->
-      <div class="feat-card">
-        <div class="feat-card-main">
-          <div class="feat-card-icon">🚫</div>
-          <div class="feat-card-body">
-            <div class="feat-card-title" data-i18n="card_ad_title">Block ads</div>
-            <div class="feat-card-sub" data-i18n="card_ad_sub">Hide promoted posts</div>
+        <div class="ob-pane" id="ob-pane-3" style="display: none">
+          <div class="ob-done-icon">🎉</div>
+          <h2 style="text-align: center" data-i18n="ob_done_h">All set!</h2>
+          <p id="ob-summary" class="hint ob-summary" style="text-align: center"></p>
+          <div class="ob-footer centered">
+            <button class="btn primary" id="ob-finish" data-i18n="btn_open_settings">
+              Open settings
+            </button>
           </div>
-          <button class="big-toggle" id="toggle-ad"></button>
-        </div>
-        <div class="feat-card-extra" id="ad-extra" style="display:none;">
-          <div class="tos-warn" id="adTosWarn" data-i18n-html="ad_tos_warn_html">
-            ⚠️ <b>Heads-up:</b> blocking promoted posts violates the <a href="https://x.com/en/tos" target="_blank" style="color:#fca5a5;">X ToS</a>. Use at your own risk.
-          </div>
-          <label>
-            <span data-i18n="label_mode">Mode</span>
-            <select id="adMode">
-              <option value="remove" data-i18n="ad_mode_remove">Remove fully</option>
-              <option value="message" data-i18n="ad_mode_message">Show placeholder</option>
-              <option value="chill" data-i18n="ad_mode_chill">Chill mode (cats 🐱)</option>
-            </select>
-          </label>
-          <label class="row">
-            <input type="checkbox" id="adPanel"/>
-            <span data-i18n="ad_floating_panel">Floating counter panel</span>
-          </label>
-          <div class="hint"><span data-i18n="ad_blocked_label">Blocked:</span> <b id="adCount">0</b> &nbsp;<span id="adLast">—</span></div>
-          <div class="row-btns">
-            <button id="adRefresh" class="btn" data-i18n="btn_refresh">Refresh</button>
-            <button id="adSave" class="btn primary" data-i18n="btn_save">Save</button>
-          </div>
-        </div>
-        <input type="checkbox" id="adEnabled" hidden/>
-      </div>
-
-      <!-- Card: внешний вид -->
-      <div class="feat-card">
-        <div class="feat-card-main">
-          <div class="feat-card-icon">🎨</div>
-          <div class="feat-card-body">
-            <div class="feat-card-title" data-i18n="card_appearance_title">Appearance</div>
-            <div class="feat-card-sub" data-i18n="card_appearance_sub">Font and background of AI blocks</div>
-          </div>
-        </div>
-        <div class="feat-card-extra">
-          <label>
-            <span data-i18n="label_font">Font</span>
-            <div class="font-picker">
-              <button type="button" class="font-picker-trigger" id="fontPickerTrigger">
-                <span id="fontPickerCurrent" data-i18n="font_system">System UI</span>
-                <span class="arrow">▾</span>
-              </button>
-              <div class="font-picker-list" id="fontPickerList" hidden></div>
-            </div>
-          </label>
-          <select id="fontFamily" hidden>
-            <option value="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial" data-i18n="font_system">System UI</option>
-            <option value="Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial">Inter</option>
-            <option value="Roboto, system-ui, -apple-system, Segoe UI, Helvetica, Arial">Roboto</option>
-            <option value="Helvetica, Arial, sans-serif">Helvetica / Arial</option>
-            <option value="Georgia, serif">Georgia</option>
-            <option value="Courier New, monospace">Courier New</option>
-          </select>
-          <label>
-            <span data-i18n="label_text_color">Text color</span>
-            <input type="color" id="fontColor" value="#D1D5DB"/>
-          </label>
-          <label>
-            <span data-i18n="label_block_bg">Block background</span>
-            <select id="bgStyle">
-              <option value="transparent" data-i18n="bg_transparent">Transparent</option>
-              <option value="subtle" data-i18n="bg_subtle">Subtle</option>
-            </select>
-          </label>
-
-          <!-- Live preview -->
-          <div class="ap-preview">
-            <div class="ap-preview-label" data-i18n="preview_label">Preview</div>
-            <div class="ap-tweet">
-              <div class="ap-avatar">🐦</div>
-              <div class="ap-tweet-body">
-                <div class="ap-tweet-meta">
-                  <span class="ap-tweet-name" data-i18n="preview_name">Tech Guy</span>
-                  <span class="ap-tweet-handle" data-i18n="preview_handle_meta">@techguy · 2m</span>
-                </div>
-                <div class="ap-tweet-text" data-i18n="preview_text">Just shipped something wild. You'll see soon 🚀</div>
-                <div class="tta-translation bg-transparent" id="preview-tta-block">
-                  <div class="tta-row">
-                    <span class="tta-planet">🌐</span>
-                    <div class="tta-translation-text" data-i18n="preview_translated">Just shipped something wild. You'll see soon 🚀</div>
-                  </div>
-                  <div class="tta-submenu" style="margin-top:8px;">
-                    <div class="tta-explain-title" data-i18n="preview_explain_title">🤖 Explanation</div>
-                    <div class="tta-explain-body" data-i18n="preview_explain_body">Author teases an upcoming release. Tone: optimistic.</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-    </div><!-- /cards-layout -->
-
-    <!-- ── Advanced settings ──────────────────────────────────────── -->
-    <details class="adv-section">
-      <summary data-i18n="adv_section_title">⚙️ Advanced settings</summary>
-      <div class="adv-inner">
-
-        <!-- 1. Who does what -->
-        <section>
-          <h2 data-i18n="section_routing_title">🎯 Who does what</h2>
-          <p class="hint" data-i18n="section_routing_hint">Pick an AI provider per task.</p>
-          <label>
-            <span data-i18n="label_task_translate">Translate tweets</span>
-            <select id="translateAiProvider">
-              <option value="gemini" data-i18n="provider_gemini_free">Gemini (free)</option>
-              <option value="openai">OpenAI</option>
-              <option value="grok">Grok</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="anthropic">Claude (Anthropic)</option>
-              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
-            </select>
-          </label>
-          <label>
-            <span data-i18n="label_task_explain">Explain tweet</span>
-            <select id="explainProvider">
-              <option value="openai">OpenAI</option>
-              <option value="grok">Grok</option>
-              <option value="gemini">Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="anthropic">Claude (Anthropic)</option>
-              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
-            </select>
-          </label>
-          <label>
-            <span data-i18n="label_task_reply">AI replies</span>
-            <select id="replyProvider">
-              <option value="openai">OpenAI</option>
-              <option value="grok">Grok</option>
-              <option value="gemini">Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="anthropic">Claude (Anthropic)</option>
-              <option value="custom" data-i18n="provider_custom">Custom (OpenAI-compatible)</option>
-            </select>
-          </label>
-        </section>
-
-        <!-- 2. Personas + per-account rules -->
-        <section>
-          <h2 data-i18n="section_personas_title">👥 My personas</h2>
-          <div id="customPersonasList"></div>
-          <details id="customPersonaForm">
-            <summary data-i18n="btn_create_persona">+ Create a persona</summary>
-            <label><span data-i18n="label_name">Name</span><input type="text" id="cpLabel" data-i18n-placeholder="ph_persona_name" placeholder="My style" maxlength="40"/></label>
-            <label><span data-i18n="label_style_prompt">Style description</span><textarea id="cpPrompt" rows="4" data-i18n-placeholder="ph_persona_prompt" placeholder="Write like…"></textarea></label>
-            <button id="cpAdd" class="btn primary" data-i18n="btn_add">Add</button>
-          </details>
-          <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;"/>
-          <p class="hint" data-i18n="section_account_rules_hint">Different X accounts can use different personas. If no rule matches, the default persona is used.</p>
-          <div id="accountPrefsList"></div>
-          <details>
-            <summary data-i18n="btn_add_account_rule">+ Add a per-account rule</summary>
-            <label><span data-i18n="label_handle">Handle (with @)</span><input type="text" id="apHandle" data-i18n-placeholder="ph_handle" placeholder="@yourhandle" maxlength="20"/></label>
-            <label><span data-i18n="label_persona">Persona</span><select id="apPersona"></select></label>
-            <button id="apAdd" class="btn primary" data-i18n="btn_add">Add</button>
-          </details>
-        </section>
-
-        <!-- 3. Spending limit -->
-        <section>
-          <h2 data-i18n="section_budget_title">💰 Spending limit</h2>
-          <label>
-            <span><span data-i18n="label_daily_tokens">Tokens per day</span> <span class="hint" style="display:inline;" data-i18n="budget_unlimited_hint">(0 = unlimited)</span></span>
-            <input type="number" id="dailyTokenBudget" min="0" step="1000" placeholder="0"/>
-          </label>
-          <div id="usagePanel" class="hint" style="margin-top:6px;">—</div>
-          <button id="usageReset" class="btn" style="margin-top:8px;" data-i18n="btn_reset_counter">↺ Reset counter</button>
-        </section>
-
-        <!-- 3b. Storage -->
-        <section>
-          <h2 data-i18n="section_storage_title">🔒 Where settings are stored</h2>
-          <label class="row">
-            <input type="checkbox" id="syncSettings" checked/>
-            <span data-i18n="label_sync_settings">Sync settings through my Google account</span>
-          </label>
-          <p class="hint" data-i18n="storage_hint">Off: everything stays on this device only (also lifts Chrome's sync size limit, useful for long custom personas). Turning it off removes TweAI settings from Chrome sync, so your other devices lose them.</p>
-          <label class="row">
-            <input type="checkbox" id="syncSecrets"/>
-            <span data-i18n="label_sync_secrets">Sync API keys across my Chrome profiles</span>
-          </label>
-          <p class="hint" data-i18n="sync_secrets_hint">Off (default): API keys and tokens stay in this device's local storage and never leave it. On: they are also copied to Chrome sync. Turning it off removes them from Chrome sync, so other devices that relied on sync must enter them again.</p>
-          <div id="secretsNotice" class="hint" hidden>
-            <span data-i18n="secrets_notice">New in this version: API keys are now kept on this device by default. Your keys were already syncing, so "Sync API keys" was turned on to keep things working as before. Turn it off to keep keys on this device only.</span>
-            <button id="secretsNoticeOk" class="btn" data-i18n="btn_got_it">Got it</button>
-          </div>
-          <div id="storageError" class="hint" style="color:var(--bad);" hidden></div>
-        </section>
-
-        <!-- 4. For developers -->
-        <details class="adv-section" style="margin-top:0;">
-          <summary style="border-radius:8px;font-size:12px;" data-i18n="section_dev_title">🛠 For developers</summary>
-          <div class="adv-inner" style="border-radius:0 0 8px 8px;">
-
-            <section>
-              <h2><span data-i18n="section_mcp_title">⚡ MCP Gateway</span> <span class="hint" style="font-size:11px;font-weight:400;" data-i18n="section_optional_label">(optional)</span></h2>
-              <p class="hint" data-i18n="section_mcp_hint">Local proxy for stable access to X data.</p>
-              <label><span data-i18n="label_url">URL</span><input type="text" id="mcpUrl" placeholder="http://127.0.0.1:3847"/></label>
-              <label><span data-i18n="label_token">Token</span><input type="password" id="mcpToken" placeholder="MCP_TOKEN"/></label>
-              <div class="row-btns">
-                <button id="mcpTest" class="btn" data-i18n="btn_test">Test</button>
-                <span id="mcpStatus" class="hint" style="align-self:center;"></span>
-              </div>
-            </section>
-
-            <section>
-              <h2 data-i18n="section_gtranslate_title">🌐 Google Translate</h2>
-              <p class="hint" data-i18n="section_gtranslate_hint">Alternative to AI translation — cheaper at scale.</p>
-              <label><span data-i18n="label_use">Use</span>
-                <select id="translationProvider">
-                  <option value="openai" data-i18n="gtranslate_openai_default">OpenAI (AI, default)</option>
-                  <option value="google" data-i18n="gtranslate_google_api">Google Translate API</option>
-                </select>
-              </label>
-              <label><span data-i18n="label_google_api_key">Google API key</span>
-                <input type="password" id="googleApiKey" placeholder="AIza…"/>
-              </label>
-            </section>
-
-            <section>
-              <h2 data-i18n="section_diag_title">🩺 Diagnostics</h2>
-              <button id="healthRun" class="btn primary" data-i18n="btn_run_health">Run health check</button>
-              <div id="healthResult"></div>
-              <button id="diagExport" class="btn" data-i18n="btn_export_report">Export report for an issue</button>
-              <div class="hint muted" data-i18n="diag_export_hint">Copies a report to the clipboard and downloads it. Contains versions, provider names, the last health check and selector statistics. No API keys, tokens, URLs or tweet text.</div>
-              <div id="diagExportStatus" class="hint" role="status"></div>
-            </section>
-
-          </div>
-        </details>
-
-      </div>
-    </details>
-
-    <div class="buttons" style="margin-top:14px;">
-      <button id="save" class="btn success" data-i18n="btn_save">Save</button>
-      <button id="reset" class="btn" data-i18n="btn_reset">Reset</button>
-    </div>
-
-  </div><!-- /wrap -->
-
-  <!-- ── Onboarding overlay ─────────────────────────────────────────────── -->
-  <div id="tta-onboarding" class="ob-overlay" style="display:none;" role="dialog" aria-modal="true" data-i18n-aria-label="onboarding_aria" aria-label="TweAI setup">
-    <div class="ob-card">
-      <div class="ob-steps">
-        <span class="ob-step active" id="ob-dot-1">1</span>
-        <span class="ob-step-line"></span>
-        <span class="ob-step" id="ob-dot-2">2</span>
-        <span class="ob-step-line"></span>
-        <span class="ob-step" id="ob-dot-3">3</span>
-      </div>
-      <div class="ob-pane" id="ob-pane-1">
-        <h2 data-i18n="ob_provider_h">Choose your AI provider</h2>
-        <p class="hint" data-i18n="ob_provider_hint">Paste your key — we'll verify it automatically.</p>
-        <div class="ob-providers">
-          <label class="ob-provider-card" data-provider="openai">
-            <input type="radio" name="ob-provider" value="openai"/>
-            <span class="ob-provider-icon"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9 6.07 6.07 0 0 0-4.56-2.02 6.06 6.06 0 0 0-5.78 4.2 5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .75 7.09 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A6.06 6.06 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zM13.26 22.5a4.49 4.49 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .4-.68V11.6l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.5 4.1zM3.6 18.37a4.47 4.47 0 0 1-.53-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95A4.5 4.5 0 0 1 3.6 18.37zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 13.9A4.5 4.5 0 0 1 2.34 7.9zm16.6 3.86-5.83-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.67zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86 6.29 11.7a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.79.79 0 0 0-.4.68v6.72zm1.1-2.37 2.6-1.5 2.61 1.5v2.99l-2.6 1.5-2.61-1.5V10.5z"/></svg></span>
-            <div class="ob-txt"><strong>OpenAI</strong><span class="ob-hint" data-i18n="ob_openai_hint">GPT-6 · solid default</span></div>
-          </label>
-          <label class="ob-provider-card" data-provider="grok">
-            <input type="radio" name="ob-provider" value="grok"/>
-            <span class="ob-provider-icon"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
-            <div class="ob-txt"><strong>Grok</strong><span class="ob-badge-xai">xAI</span><span class="ob-hint" data-i18n="ob_grok_hint">Minimal censorship</span></div>
-          </label>
-          <label class="ob-provider-card" data-provider="gemini">
-            <input type="radio" name="ob-provider" value="gemini"/>
-            <span class="ob-provider-icon"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill:none"><defs><linearGradient id="gem-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285F4"/><stop offset="50%" stop-color="#9B72CB"/><stop offset="100%" stop-color="#EA4335"/></linearGradient></defs><path fill="url(#gem-g)" d="M12 2c0 0 1.8 6.36 5.66 8.34C15.68 12.32 12 22 12 22c0 0-1.8-6.36-5.66-8.34C8.32 11.68 12 2 12 2z"/><path fill="url(#gem-g)" d="M12 2c0 0 6.36 1.8 8.34 5.66C18.32 9.68 22 12 22 12c0 0-6.36 1.8-8.34 5.66C11.68 15.68 2 12 2 12c0 0 6.36-1.8 8.34-5.66C12.32 8.32 12 2 12 2z" opacity=".7"/></svg></span>
-            <div class="ob-txt"><strong>Gemini</strong><span class="ob-badge-free">FREE</span><span class="ob-hint" data-i18n="ob_gemini_hint">1M free tokens/day</span></div>
-          </label>
-        </div>
-        <div class="ob-key-row" id="ob-key-row" style="display:none;">
-          <label>
-            <span id="ob-key-label"><span data-i18n="label_api_key">API key</span> <a id="ob-get-key" href="#" target="_blank" class="get-key-link" data-i18n="link_get_key">Get key →</a></span>
-            <input type="password" id="ob-apiKey" data-i18n-placeholder="ph_ob_key" placeholder="Paste key…" autocomplete="off"/>
-          </label>
-          <span id="ob-key-status" class="hint key-status"></span>
-        </div>
-        <div class="ob-footer">
-          <button class="btn" id="ob-skip" data-i18n="btn_skip_all">Skip everything</button>
-          <button class="btn primary" id="ob-next-1" disabled data-i18n="btn_next">Next →</button>
-        </div>
-      </div>
-      <div class="ob-pane" id="ob-pane-2" style="display:none;">
-        <h2 data-i18n="ob_lang_h">Translation language</h2>
-        <p class="hint" data-i18n="ob_lang_hint">Which language should tweets be translated to by default?</p>
-        <label>
-          <span data-i18n="label_target_lang">Target language</span>
-          <select id="ob-lang">
-            <option value="auto" data-i18n="lang_auto">Browser language (auto)</option>
-            <option value="en">English</option><option value="zh">中文</option>
-            <option value="es">Español</option><option value="hi">हिन्दी</option>
-            <option value="ar">العربية</option><option value="ru">Русский</option>
-            <option value="pt">Português</option><option value="fr">Français</option>
-            <option value="de">Deutsch</option><option value="ja">日本語</option>
-            <option value="ko">한국어</option><option value="it">Italiano</option>
-            <option value="th">ไทย</option><option value="tr">Türkçe</option>
-            <option value="id">Bahasa Indonesia</option><option value="vi">Tiếng Việt</option>
-            <option value="pl">Polski</option><option value="nl">Nederlands</option>
-            <option value="uk">Українська</option>
-          </select>
-        </label>
-        <div class="ob-footer">
-          <button class="btn" id="ob-back-2" data-i18n="btn_back">← Back</button>
-          <button class="btn primary" id="ob-next-2" data-i18n="btn_next">Next →</button>
-        </div>
-      </div>
-      <div class="ob-pane" id="ob-pane-3" style="display:none;">
-        <div class="ob-done-icon">🎉</div>
-        <h2 style="text-align:center;" data-i18n="ob_done_h">All set!</h2>
-        <p id="ob-summary" class="hint ob-summary" style="text-align:center;"></p>
-        <div class="ob-footer centered">
-          <button class="btn primary" id="ob-finish" data-i18n="btn_open_settings">Open settings</button>
         </div>
       </div>
     </div>
-  </div>
 
-  <script src="options.js"></script>
-</body>
+    <script src="options.js"></script>
+  </body>
 </html>

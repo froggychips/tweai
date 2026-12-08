@@ -3,24 +3,50 @@
 // Манифест поднимает скрипт во всех iframe (all_frames + match_about_blank) ради
 // поддержки nested-фреймов X, но реальная разметка таймлайна живёт только в top-frame.
 // В nested-фреймах исполнение скрипта только удваивает MutationObserver и засоряет логи.
-const TTA_IS_TOP_FRAME = (() => { try { return window.self === window.top; } catch { return false; } })();
+const TTA_IS_TOP_FRAME = (() => {
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+})();
 
 const STYLES = ['formal', 'casual', 'flirt'];
 const LANGS = [
-  ['auto', 'Auto'], ['ru', 'Русский'], ['en', 'English'], ['th', 'ไทย'],
-  ['es', 'Español'], ['de', 'Deutsch'], ['fr', 'Français'], ['pt', 'Português'],
-  ['it', 'Italiano'], ['ja', '日本語'], ['ar', 'العربية'], ['tr', 'Türkçe']
+  ['auto', 'Auto'],
+  ['ru', 'Русский'],
+  ['en', 'English'],
+  ['th', 'ไทย'],
+  ['es', 'Español'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['pt', 'Português'],
+  ['it', 'Italiano'],
+  ['ja', '日本語'],
+  ['ar', 'العربية'],
+  ['tr', 'Türkçe'],
 ];
-const EMOJIS = '😀 😃 😄 😁 😆 😅 😂 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤗 🤭 🤫 🤔 🤤 🤩 🤯 😎 🤓 🥳 😏 😒 🙄 😬 😮‍💨 😴 🤝 👍 👎 👋 🙏 💪 ✍️ ✌️ 🤞 👀 ❤️ 🧡 💛 💚 💙 💜 🤍 ⭐ ✨ 🔥 💡 📌'.split(/\s+/);
+const EMOJIS =
+  '😀 😃 😄 😁 😆 😅 😂 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤗 🤭 🤫 🤔 🤤 🤩 🤯 😎 🤓 🥳 😏 😒 🙄 😬 😮‍💨 😴 🤝 👍 👎 👋 🙏 💪 ✍️ ✌️ 🤞 👀 ❤️ 🧡 💛 💚 💙 💜 🤍 ⭐ ✨ 🔥 💡 📌'.split(
+    /\s+/,
+  );
 
 const qs = (sel, root = document) => root.querySelector(sel);
 const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-const once = (el, key) => { if (!el || el[key]) return false; el[key] = true; return true; };
+const once = (el, key) => {
+  if (!el || el[key]) return false;
+  el[key] = true;
+  return true;
+};
 
 // chrome.i18n с graceful fallback. content-script может выполняться до полной
 // инициализации API, поэтому ловим исключения и возвращаем пустую строку.
-const tta_i18n = (key) => {
-  try { return chrome?.i18n?.getMessage(key) || ''; } catch { return ''; }
+const tta_i18n = key => {
+  try {
+    return chrome?.i18n?.getMessage(key) || '';
+  } catch {
+    return '';
+  }
 };
 // Строка интерфейса из _locales с английским fallback.
 const t = (key, fallback) => tta_i18n(key) || fallback;
@@ -28,7 +54,11 @@ const t = (key, fallback) => tta_i18n(key) || fallback;
 // что именно сломалось (нет ключа, модель снята, лимит бюджета).
 const failText = (key, fallback, r) => {
   const base = t(key, fallback);
-  const why = r?.error ? String(r.error).replace(/^Error:\s*/, '').slice(0, 160) : '';
+  const why = r?.error
+    ? String(r.error)
+        .replace(/^Error:\s*/, '')
+        .slice(0, 160)
+    : '';
   return why ? `${base}: ${why}` : base;
 };
 
@@ -51,7 +81,9 @@ function streamGenerateReply(payload, { variants, onStart, onDelta, onDone, onEr
   const finish = () => {
     if (ended) return;
     ended = true;
-    try { port?.disconnect(); } catch {}
+    try {
+      port?.disconnect();
+    } catch {}
     onEnd?.();
   };
   try {
@@ -112,7 +144,9 @@ async function getPersonas() {
     personasPromise = (async () => {
       try {
         const r = await chrome.runtime.sendMessage({ type: 'TTA_LIST_PERSONAS' });
-        return r?.ok && Array.isArray(r.personas) ? r.personas : [{ id: 'default', label: t('persona_default_label', 'Default') }];
+        return r?.ok && Array.isArray(r.personas)
+          ? r.personas
+          : [{ id: 'default', label: t('persona_default_label', 'Default') }];
       } catch {
         return [{ id: 'default', label: t('persona_default_label', 'Default') }];
       }
@@ -162,8 +196,8 @@ function extractTweetPayload(article) {
   const isRepost = /reposted|retweeted/i.test(socialCtx?.textContent || '');
 
   // Quoted tweet container: nested article or role="link" block inside article
-  const quotedContainer = qs('[data-testid="tweet"] article', article)
-    || qs('div[role="link"][tabindex="0"]', article);
+  const quotedContainer =
+    qs('[data-testid="tweet"] article', article) || qs('div[role="link"][tabindex="0"]', article);
   const quotedText = quotedContainer ? getTweetText(quotedContainer) : null;
 
   // Own text = tweetText nodes NOT inside the quoted container.
@@ -183,9 +217,7 @@ function extractTweetPayload(article) {
   const onTweetPage = /\/status\/\d+/.test(location.pathname);
   const thread = onTweetPage ? collectThreadAbove(article) : null;
 
-  const type = quotedText ? 'quote'
-             : thread?.length ? 'thread_reply'
-             : 'original';
+  const type = quotedText ? 'quote' : thread?.length ? 'thread_reply' : 'original';
 
   return { type, text: ownText || getTweetText(article), quotedText, thread };
 }
@@ -196,11 +228,14 @@ function collectThreadAbove(article) {
   const all = qsa('article[data-testid="tweet"]');
   const idx = all.indexOf(article);
   if (idx <= 0) return [];
-  return all.slice(Math.max(0, idx - 5), idx).map(a => {
-    const handle = (getAuthorId(a) || '').replace(/^\//, '').split('?')[0] || '?';
-    const t = getTweetText(a);
-    return t ? `@${handle}: ${t}` : null;
-  }).filter(Boolean);
+  return all
+    .slice(Math.max(0, idx - 5), idx)
+    .map(a => {
+      const handle = (getAuthorId(a) || '').replace(/^\//, '').split('?')[0] || '?';
+      const t = getTweetText(a);
+      return t ? `@${handle}: ${t}` : null;
+    })
+    .filter(Boolean);
 }
 
 // In deep mode on a status page: collect only the author's own posts in this
@@ -211,7 +246,8 @@ function collectAuthorRepliesInThread(article) {
   const all = qsa('article[data-testid="tweet"]');
   const idx = all.indexOf(article);
   if (idx <= 0) return '';
-  return all.slice(0, idx)
+  return all
+    .slice(0, idx)
     .filter(a => getAuthorId(a) === authorPath)
     .map(a => getTweetText(a))
     .filter(Boolean)
@@ -232,7 +268,11 @@ async function collectDeepContext(article) {
   if (!tweets) {
     if (handle) {
       try {
-        const r = await chrome.runtime.sendMessage({ type: 'TTA_MCP_GET_TWEETS', handle, count: 5 });
+        const r = await chrome.runtime.sendMessage({
+          type: 'TTA_MCP_GET_TWEETS',
+          handle,
+          count: 5,
+        });
         if (r?.ok && r.tweets?.length) tweets = r.tweets.map(t => '• ' + t).join('\n');
       } catch {}
     }
@@ -267,10 +307,13 @@ const CACHE_MAX = 2000;
 const CACHE_PRUNE_EVERY = 100;
 let cacheWrites = 0;
 
-const cacheGet = key => new Promise(res => chrome.storage.local.get([key], o => {
-  const e = o[key];
-  res(typeof e === 'string' ? e : e?.v); // string — запись старого формата
-}));
+const cacheGet = key =>
+  new Promise(res =>
+    chrome.storage.local.get([key], o => {
+      const e = o[key];
+      res(typeof e === 'string' ? e : e?.v); // string — запись старого формата
+    }),
+  );
 
 async function cacheSet(key, val) {
   await new Promise(res => chrome.storage.local.set({ [key]: { v: val, at: Date.now() } }, res));
@@ -285,11 +328,16 @@ async function pruneCache() {
   // проверяем тип явно); у них нет времени, удаляем их первыми.
   const ts = k => (typeof all[k] === 'object' && all[k] ? all[k].at || 0 : 0);
   keys.sort((a, b) => ts(a) - ts(b));
-  await new Promise(res => chrome.storage.local.remove(keys.slice(0, keys.length - CACHE_MAX), res));
+  await new Promise(res =>
+    chrome.storage.local.remove(keys.slice(0, keys.length - CACHE_MAX), res),
+  );
 }
 
 function applyPrefsToBlock(block, prefs) {
-  block.style.setProperty('--tta-font-family', prefs.fontFamily || 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial');
+  block.style.setProperty(
+    '--tta-font-family',
+    prefs.fontFamily || 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial',
+  );
   block.style.setProperty('--tta-font-color', prefs.fontColor || '#D1D5DB');
   block.classList.toggle('bg-subtle', prefs.bgStyle === 'subtle');
   block.classList.toggle('bg-transparent', prefs.bgStyle !== 'subtle');
@@ -375,7 +423,9 @@ function buildBlock(auto, replyStyle) {
   }
   // Запоминаем выбор тона, чтобы он был по умолчанию в следующих твитах.
   styleSelect.addEventListener('change', () => {
-    chrome.runtime.sendMessage({ type: 'TTA_SET_REPLY_STYLE', style: styleSelect.value }).catch(() => {});
+    chrome.runtime
+      .sendMessage({ type: 'TTA_SET_REPLY_STYLE', style: styleSelect.value })
+      .catch(() => {});
   });
   styleLabel.appendChild(styleSelect);
 
@@ -392,7 +442,10 @@ function buildBlock(auto, replyStyle) {
   const censorCheckbox = document.createElement('input');
   censorCheckbox.type = 'checkbox';
   censorCheckbox.dataset.ttaCensor = '';
-  censorLabel.append(censorCheckbox, document.createTextNode(' ' + (tta_i18n('cs_nocensor') || 'no filter')));
+  censorLabel.append(
+    censorCheckbox,
+    document.createTextNode(' ' + (tta_i18n('cs_nocensor') || 'no filter')),
+  );
 
   const stopBtn = document.createElement('button');
   stopBtn.type = 'button';
@@ -475,7 +528,9 @@ function buildComposerLine() {
       const end = input.selectionEnd ?? input.value.length;
       input.value = input.value.slice(0, start) + e + input.value.slice(end);
       const caret = start + e.length;
-      try { input.setSelectionRange(caret, caret); } catch {}
+      try {
+        input.setSelectionRange(caret, caret);
+      } catch {}
       input.focus();
     });
     emojiPanel.appendChild(b);
@@ -497,9 +552,16 @@ function buildComposerLine() {
     const personaSel = submenu.querySelector('[data-persona-select]');
     const deepContext = !!submenu.querySelector('[data-tta-deep]')?.checked;
     const userPrompt = input.value.trim();
-    const freshPayload = extractTweetPayload(article) || { type: 'original', text: getTweetText(article) };
+    const freshPayload = extractTweetPayload(article) || {
+      type: 'original',
+      text: getTweetText(article),
+    };
     // If user typed a custom prompt, treat it as a user instruction overlaid on tweet context
-    const context = userPrompt ? 'USER_PROMPT:\n' + userPrompt : (deepContext ? await collectDeepContext(article) : '');
+    const context = userPrompt
+      ? 'USER_PROMPT:\n' + userPrompt
+      : deepContext
+        ? await collectDeepContext(article)
+        : '';
     const payload = {
       tweetPayload: freshPayload,
       style: styleSel?.value || 'formal',
@@ -518,11 +580,16 @@ function buildComposerLine() {
         input.value = (got ? input.value : '') + d;
         got = true;
       },
-      onDone: (_, text) => { if (text) input.value = text; },
-      onError: (_, r) => { input.value = failText('cs_compose_error', 'Generation failed', r); },
+      onDone: (_, text) => {
+        if (text) input.value = text;
+      },
+      onError: (_, r) => {
+        input.value = failText('cs_compose_error', 'Generation failed', r);
+      },
       onEnd: () => {
         input.__ttaStream = null;
-        if (!got && input.value === (tta_i18n('cs_compose_sending') || 'Sending…')) input.value = '';
+        if (!got && input.value === (tta_i18n('cs_compose_sending') || 'Sending…'))
+          input.value = '';
       },
     });
   });
@@ -538,12 +605,16 @@ function buildComposerLine() {
 // Один общий обработчик закрытия emoji-панелей на весь документ. Раньше каждый
 // твит вешал свой capture-listener на document и никогда не снимал его —
 // после долгого скролла на каждый клик срабатывали тысячи обработчиков.
-document.addEventListener('click', e => {
-  for (const panel of document.querySelectorAll('.tta-emoji-panel:not([hidden])')) {
-    const btn = panel.parentElement?.querySelector('.tta-emoji-btn');
-    if (!panel.contains(e.target) && e.target !== btn) panel.hidden = true;
-  }
-}, true);
+document.addEventListener(
+  'click',
+  e => {
+    for (const panel of document.querySelectorAll('.tta-emoji-panel:not([hidden])')) {
+      const btn = panel.parentElement?.querySelector('.tta-emoji-btn');
+      if (!panel.contains(e.target) && e.target !== btn) panel.hidden = true;
+    }
+  },
+  true,
+);
 
 // === Translation queue ===
 // IntersectionObserver запускает перевод для каждого поста, попавшего в экран;
@@ -558,19 +629,24 @@ function withTranslateSlot(fn) {
   return new Promise((resolve, reject) => {
     const run = () => {
       translateActive++;
-      Promise.resolve().then(fn).then(resolve, reject).finally(() => {
-        translateActive--;
-        translateWaiting.shift()?.();
-      });
+      Promise.resolve()
+        .then(fn)
+        .then(resolve, reject)
+        .finally(() => {
+          translateActive--;
+          translateWaiting.shift()?.();
+        });
     };
-    if (translateActive < TRANSLATE_CONCURRENCY) run(); else translateWaiting.push(run);
+    if (translateActive < TRANSLATE_CONCURRENCY) run();
+    else translateWaiting.push(run);
   });
 }
 
 function requestTranslation(key, text, target) {
   if (translateInflight.has(key)) return translateInflight.get(key);
-  const p = withTranslateSlot(() => chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } }))
-    .finally(() => translateInflight.delete(key));
+  const p = withTranslateSlot(() =>
+    chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } }),
+  ).finally(() => translateInflight.delete(key));
   translateInflight.set(key, p);
   return p;
 }
@@ -608,18 +684,25 @@ async function runTranslate(block, text, target) {
 // Возвращает true, если хоть один путь сработал.
 function ttaInsertText(box, text) {
   if (!box || typeof text !== 'string') return false;
-  try { box.focus(); } catch {}
+  try {
+    box.focus();
+  } catch {}
   // 1. Modern InputEvent — Chrome не отдаст реальный insert на contenteditable,
   // но сам факт диспатча сообщит React'у о намерении и поднимет 'beforeinput'.
   try {
     const ev = new InputEvent('beforeinput', {
-      inputType: 'insertText', data: text, bubbles: true, cancelable: true,
+      inputType: 'insertText',
+      data: text,
+      bubbles: true,
+      cancelable: true,
     });
     box.dispatchEvent(ev);
   } catch {}
   // 2. Legacy execCommand (deprecated, но в Chrome работает на contenteditable до сих пор).
   let inserted = false;
-  try { inserted = document.execCommand('insertText', false, text); } catch {}
+  try {
+    inserted = document.execCommand('insertText', false, text);
+  } catch {}
   // 3. Direct assignment fallback — textarea/<input>.
   if (!inserted) {
     try {
@@ -628,7 +711,9 @@ function ttaInsertText(box, text) {
       inserted = true;
     } catch {}
   }
-  try { box.dispatchEvent(new InputEvent('input', { bubbles: true })); } catch {}
+  try {
+    box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  } catch {}
   return inserted;
 }
 
@@ -642,8 +727,9 @@ function insertIntoComposer(text, anchor) {
 function quickInsert(article, text, tries = 8, delay = 120) {
   let n = 0;
   const tick = () => {
-    const box = (article.querySelector('div[role="textbox"], textarea'))
-      || document.querySelector('div[role="textbox"], textarea');
+    const box =
+      article.querySelector('div[role="textbox"], textarea') ||
+      document.querySelector('div[role="textbox"], textarea');
     if (box) {
       ttaInsertText(box, text);
       return;
@@ -723,7 +809,9 @@ async function attachToTweet(article) {
   const submenu = block.querySelector('.tta-submenu');
   const translateBtn = block.querySelector('[data-tta-act="translate"]');
   const personaSelect = submenu.querySelector('[data-persona-select]');
-  getPersonas().then(personas => fillPersonaSelect(personaSelect, personas, resolveActivePersona(prefs)));
+  getPersonas().then(personas =>
+    fillPersonaSelect(personaSelect, personas, resolveActivePersona(prefs)),
+  );
 
   // Hide the AI Reply controls for pure reposts — author said nothing
   if (!tweetPayload) {
@@ -732,14 +820,17 @@ async function attachToTweet(article) {
   }
 
   if (auto) {
-    const io = new IntersectionObserver(entries => {
-      for (const e of entries) {
-        if (e.isIntersecting) {
-          runTranslate(block, txt, defaultIso);
-          io.disconnect();
+    const io = new IntersectionObserver(
+      entries => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            runTranslate(block, txt, defaultIso);
+            io.disconnect();
+          }
         }
-      }
-    }, { threshold: 0.1 });
+      },
+      { threshold: 0.1 },
+    );
     io.observe(block);
   } else {
     translateBtn?.addEventListener('click', () => runTranslate(block, txt, defaultIso));
@@ -779,42 +870,47 @@ async function attachToTweet(article) {
     let cards = null;
     let got = false;
     let failed = false;
-    const stream = streamGenerateReply({
-      tweetPayload: freshPayload,
-      style: styleSel?.value || 'formal',
-      persona: personaSel?.value || 'default',
-      censorshipOff, deepContext, context,
-    }, {
-      onStart: n => {
-        if (n > 1) {
-          cards = buildVariantCards(variantsBox, n, out);
-          out.textContent = '';
-        }
+    const stream = streamGenerateReply(
+      {
+        tweetPayload: freshPayload,
+        style: styleSel?.value || 'formal',
+        persona: personaSel?.value || 'default',
+        censorshipOff,
+        deepContext,
+        context,
       },
-      onDelta: (i, d) => {
-        if (cards) return cards[i]?.append(d);
-        out.textContent = (got ? out.textContent : '') + d;
-        got = true;
+      {
+        onStart: n => {
+          if (n > 1) {
+            cards = buildVariantCards(variantsBox, n, out);
+            out.textContent = '';
+          }
+        },
+        onDelta: (i, d) => {
+          if (cards) return cards[i]?.append(d);
+          out.textContent = (got ? out.textContent : '') + d;
+          got = true;
+        },
+        onDone: (i, text) => {
+          if (cards) return cards[i]?.finish(text);
+          if (text) out.textContent = text;
+        },
+        onError: (i, r) => {
+          const msg = failText('cs_reply_failed', 'Reply failed', r);
+          if (cards && i != null) return cards[i]?.fail(msg);
+          failed = true;
+          out.textContent = msg;
+        },
+        onEnd: () => {
+          replyBtn.disabled = false;
+          stopBtn.hidden = true;
+          stopBtn.onclick = null;
+          // Остановлено до первого куска — не оставляем «Генерирую…» в черновике.
+          if (!cards && !got && !failed) out.textContent = '';
+          cards?.forEach(c => c.finish());
+        },
       },
-      onDone: (i, text) => {
-        if (cards) return cards[i]?.finish(text);
-        if (text) out.textContent = text;
-      },
-      onError: (i, r) => {
-        const msg = failText('cs_reply_failed', 'Reply failed', r);
-        if (cards && i != null) return cards[i]?.fail(msg);
-        failed = true;
-        out.textContent = msg;
-      },
-      onEnd: () => {
-        replyBtn.disabled = false;
-        stopBtn.hidden = true;
-        stopBtn.onclick = null;
-        // Остановлено до первого куска — не оставляем «Генерирую…» в черновике.
-        if (!cards && !got && !failed) out.textContent = '';
-        cards?.forEach(c => c.finish());
-      },
-    });
+    );
     stopBtn.onclick = () => stream.stop();
   });
 
@@ -825,20 +921,28 @@ async function attachToTweet(article) {
     const custom = block.querySelector('.tta-compose-input');
     let replyText = (custom?.value || '').trim();
     if (!replyText) {
-      replyText = (block.querySelector('[data-tta-section="suggested-reply"]')?.textContent || '').trim();
+      replyText = (
+        block.querySelector('[data-tta-section="suggested-reply"]')?.textContent || ''
+      ).trim();
     }
     if (!replyText) return;
 
     let iso = 'und';
     try {
-      const det = await chrome.runtime.sendMessage({ type: 'TTA_DETECT_LANGUAGE', payload: { text: txt } });
+      const det = await chrome.runtime.sendMessage({
+        type: 'TTA_DETECT_LANGUAGE',
+        payload: { text: txt },
+      });
       if (det?.ok && det.iso) iso = det.iso;
     } catch {}
 
     let finalText = replyText;
     if (iso !== 'und') {
       try {
-        const tr = await chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text: replyText, target: iso } });
+        const tr = await chrome.runtime.sendMessage({
+          type: 'TTA_TRANSLATE_TWEET',
+          payload: { text: replyText, target: iso },
+        });
         if (tr?.ok && tr.text) finalText = tr.text;
       } catch {}
     }
@@ -856,7 +960,8 @@ function attachToDmComposer(area) {
 
   if (!parent.querySelector('.tta-compose-line')) {
     const line = buildComposerLine();
-    line.querySelector('.tta-compose-input').placeholder = tta_i18n('cs_compose_ph_dm') || 'Your prompt for this DM…';
+    line.querySelector('.tta-compose-input').placeholder =
+      tta_i18n('cs_compose_ph_dm') || 'Your prompt for this DM…';
     parent.insertBefore(line, area);
   }
   if (!parent.querySelector('.tta-dm-reply')) {
@@ -878,29 +983,31 @@ function attachToDmComposer(area) {
 
 // === Settings popup hook ===
 function wireSettings(root) {
-  const sel = '[data-tta-act="settings"], .tta-open-settings, button[aria-label="Settings"], a[href="#tta-settings"]';
+  const sel =
+    '[data-tta-act="settings"], .tta-open-settings, button[aria-label="Settings"], a[href="#tta-settings"]';
   for (const el of root.querySelectorAll(sel)) {
     if (!once(el, '__ttaSettingsWired')) continue;
-    el.addEventListener('click', async e => {
-      e.preventDefault();
-      e.stopPropagation();
-      try {
-        const r = await chrome.runtime.sendMessage({ type: 'TTA_OPEN_SETTINGS' });
-        if (!r?.ok) chrome.runtime.openOptionsPage?.();
-      } catch {
-        chrome.runtime.openOptionsPage?.();
-      }
-    }, true);
+    el.addEventListener(
+      'click',
+      async e => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const r = await chrome.runtime.sendMessage({ type: 'TTA_OPEN_SETTINGS' });
+          if (!r?.ok) chrome.runtime.openOptionsPage?.();
+        } catch {
+          chrome.runtime.openOptionsPage?.();
+        }
+      },
+      true,
+    );
   }
 }
 
 // === DOM cleanup (X-injected labels) ===
 // X иногда инжектит локализованные плейсхолдеры рядом с твитом ("Перевести пост" в ru-UI,
 // "Translate post" в en-UI). Список расширяемый — добавлять локалью по мере обнаружения.
-const X_LEGACY_TRANSLATE_LABELS = new Set([
-  'Перевести пост',
-  'Translate post',
-]);
+const X_LEGACY_TRANSLATE_LABELS = new Set(['Перевести пост', 'Translate post']);
 function cleanupXLabels(root) {
   const spans = root.matches?.('span') ? [root] : [];
   for (const el of [...spans, ...root.querySelectorAll('span')]) {
@@ -943,7 +1050,12 @@ function flushScan() {
     const own = root.closest?.('article');
     if (own) articles.add(own);
     for (const a of root.querySelectorAll('article')) articles.add(a);
-    if (!maybeDm && (root.matches?.('textarea, [role="textbox"]') || root.querySelector('textarea, [role="textbox"]'))) maybeDm = true;
+    if (
+      !maybeDm &&
+      (root.matches?.('textarea, [role="textbox"]') ||
+        root.querySelector('textarea, [role="textbox"]'))
+    )
+      maybeDm = true;
     wireSettings(root);
     cleanupXLabels(root);
   }
@@ -979,7 +1091,9 @@ function boot() {
   addEventListener('popstate', fullScan);
   document.addEventListener('visibilitychange', fullScan);
   if ('navigation' in window) {
-    try { navigation.addEventListener('navigatesuccess', fullScan); } catch {}
+    try {
+      navigation.addEventListener('navigatesuccess', fullScan);
+    } catch {}
   }
 }
 

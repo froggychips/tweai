@@ -2,16 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadContentScript, tweet } from './helpers/dom.mjs';
 
-const payloadOf = (env, i = 0) => JSON.parse(JSON.stringify(env.run(`extractTweetPayload(document.querySelectorAll('article')[${i}])`)));
+const payloadOf = (env, i = 0) =>
+  JSON.parse(
+    JSON.stringify(env.run(`extractTweetPayload(document.querySelectorAll('article')[${i}])`)),
+  );
 
 test('extractTweetPayload: original tweet', () => {
   const env = loadContentScript(`<main>${tweet({ text: 'Just shipped v2' })}</main>`);
-  assert.deepEqual(payloadOf(env), { type: 'original', text: 'Just shipped v2', quotedText: null, thread: null });
+  assert.deepEqual(payloadOf(env), {
+    type: 'original',
+    text: 'Just shipped v2',
+    quotedText: null,
+    thread: null,
+  });
 });
 
 test('extractTweetPayload: quote tweet separates own text from quoted text', () => {
   const quoted = `<div role="link" tabindex="0"><div data-testid="tweetText" lang="en">Original claim</div></div>`;
-  const env = loadContentScript(`<main>${tweet({ text: 'Strong disagree', extra: quoted })}</main>`);
+  const env = loadContentScript(
+    `<main>${tweet({ text: 'Strong disagree', extra: quoted })}</main>`,
+  );
   const p = payloadOf(env);
   assert.equal(p.type, 'quote');
   assert.equal(p.text, 'Strong disagree');
@@ -34,7 +44,9 @@ test('extractTweetPayload: thread context on a status page', () => {
 });
 
 test('UI is attached to tweets on boot', async () => {
-  const env = loadContentScript(`<main>${tweet()}${tweet({ handle: 'bob', text: 'Second' })}</main>`);
+  const env = loadContentScript(
+    `<main>${tweet()}${tweet({ handle: 'bob', text: 'Second' })}</main>`,
+  );
   await env.tick(20);
   assert.equal(env.document.querySelectorAll('.tta-translation').length, 2);
 });
@@ -52,7 +64,9 @@ test('incremental scan: tweets added later get UI, existing ones are not duplica
 });
 
 test('incremental scan: text arriving later in an existing article attaches UI', async () => {
-  const env = loadContentScript(`<main><article data-testid="tweet"><div data-testid="User-Name"><a href="/dave">dave</a></div></article></main>`);
+  const env = loadContentScript(
+    `<main><article data-testid="tweet"><div data-testid="User-Name"><a href="/dave">dave</a></div></article></main>`,
+  );
   await env.tick(20);
   assert.equal(env.document.querySelectorAll('.tta-translation').length, 0);
   const text = env.document.createElement('div');
@@ -109,12 +123,18 @@ test('reply tone select defaults to formal and saves the choice through backgrou
 
 test('errors from background are shown with their reason', async () => {
   const env = loadContentScript(`<main>${tweet()}</main>`, {
-    onMessage: msg => (msg.type === 'TTA_GENERATE_REPLY' ? { ok: false, error: 'Error: Missing DeepSeek API key' } : undefined),
+    onMessage: msg =>
+      msg.type === 'TTA_GENERATE_REPLY'
+        ? { ok: false, error: 'Error: Missing DeepSeek API key' }
+        : undefined,
   });
   await env.tick(20);
   env.document.querySelector('[data-tta-act="reply"]').click();
   await env.tick(20);
-  assert.equal(env.document.querySelector('[data-tta-section="suggested-reply"]').textContent, 'Reply failed: Missing DeepSeek API key');
+  assert.equal(
+    env.document.querySelector('[data-tta-section="suggested-reply"]').textContent,
+    'Reply failed: Missing DeepSeek API key',
+  );
 });
 
 test('translation cache is pruned to the newest entries', async () => {
@@ -126,5 +146,8 @@ test('translation cache is pruned to the newest entries', async () => {
   assert.equal(keys.length, 2000);
   assert.ok(!('tta:tr:en:legacy' in env.localData), 'legacy entries (no timestamp) go first');
   assert.ok('tta:tr:en:2104' in env.localData);
-  assert.deepEqual(JSON.parse(JSON.stringify(env.localData['tta:tr:en:2104'])), { v: 'x', at: 2104 });
+  assert.deepEqual(JSON.parse(JSON.stringify(env.localData['tta:tr:en:2104'])), {
+    v: 'x',
+    at: 2104,
+  });
 });

@@ -15,11 +15,36 @@ const i18n = (key, substitutions) => {
 // placeholder, title или aria-label. Вызывается один раз на DOMContentLoaded.
 function applyI18n(root = document) {
   const map = [
-    ['data-i18n',             (el, v) => { el.textContent = v; }],
-    ['data-i18n-html',        (el, v) => { el.innerHTML = v; }],
-    ['data-i18n-placeholder', (el, v) => { el.setAttribute('placeholder', v); }],
-    ['data-i18n-title',       (el, v) => { el.setAttribute('title', v); }],
-    ['data-i18n-aria-label',  (el, v) => { el.setAttribute('aria-label', v); }],
+    [
+      'data-i18n',
+      (el, v) => {
+        el.textContent = v;
+      },
+    ],
+    [
+      'data-i18n-html',
+      (el, v) => {
+        el.innerHTML = v;
+      },
+    ],
+    [
+      'data-i18n-placeholder',
+      (el, v) => {
+        el.setAttribute('placeholder', v);
+      },
+    ],
+    [
+      'data-i18n-title',
+      (el, v) => {
+        el.setAttribute('title', v);
+      },
+    ],
+    [
+      'data-i18n-aria-label',
+      (el, v) => {
+        el.setAttribute('aria-label', v);
+      },
+    ],
   ];
   for (const [attr, apply] of map) {
     for (const el of root.querySelectorAll(`[${attr}]`)) {
@@ -50,11 +75,20 @@ async function prefsRequest(msg) {
 function storageErrorText(raw) {
   const s = String(raw || 'unknown error').replace(/^Error: /, '');
   if (s.includes('QUOTA_BYTES_PER_ITEM'))
-    return i18n('err_sync_quota_item') || 'One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only.';
+    return (
+      i18n('err_sync_quota_item') ||
+      'One setting is larger than Chrome sync allows (8 KB). Turn off sync above to keep settings on this device only.'
+    );
   if (s.includes('QUOTA_BYTES'))
-    return i18n('err_sync_quota_total') || 'Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above.';
+    return (
+      i18n('err_sync_quota_total') ||
+      'Chrome sync storage is full (100 KB for all TweAI settings). Shorten custom personas or turn off sync above.'
+    );
   if (s.includes('MAX_WRITE_OPERATIONS'))
-    return i18n('err_sync_rate') || 'Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again.';
+    return (
+      i18n('err_sync_rate') ||
+      'Too many saves in a short time; Chrome sync paused writes. Wait a minute and save again.'
+    );
   return s;
 }
 
@@ -73,7 +107,10 @@ const storageGet = async defaults => {
 // Отклоняется с ошибкой Chrome (например, превышена квота sync: 8 КБ на запись,
 // 100 КБ всего — длинные пользовательские персоны в неё не влезают).
 const storageSet = async values => {
-  if (!runtimeApi?.sendMessage) { Object.assign(memoryStore, values); return; }
+  if (!runtimeApi?.sendMessage) {
+    Object.assign(memoryStore, values);
+    return;
+  }
   await prefsRequest({ type: 'TTA_PREFS_SET', patch: values });
 };
 
@@ -147,15 +184,60 @@ const $ = id => document.getElementById(id);
 // Локализованные label/hint берутся через chrome.i18n.getMessage('persona_<id>_label' / '_hint'),
 // см. ru/messages.json и en/messages.json.
 const BUILTIN_PERSONAS = [
-  { id: 'default',       label: 'Default',           hint: 'Neutral and balanced. No pronounced voice.',                                                                                        builtin: true },
-  { id: 'tech_founder',  label: 'Founder',           hint: 'Startup voice: concrete numbers, optimism, no buzzwords.',                                                                          builtin: true },
-  { id: 'engineer',      label: 'Engineer',          hint: 'Precision with mild skepticism. Spots edge cases, asks for evidence.',                                                              builtin: true },
-  { id: 'ai_researcher', label: 'AI Researcher',     hint: 'Nuanced and cautious. Separates facts from speculation, no hype.',                                                                  builtin: true },
-  { id: 'casual_tech',   label: 'Friendly',          hint: 'Warm and human. Like writing to a friend.',                                                                                         builtin: true },
-  { id: 'skeptic',       label: 'Skeptic',           hint: 'Questions everything. Finds the weak point. Short and direct.',                                                                     builtin: true },
-  { id: 'diplomat',      label: 'Diplomat',          hint: 'Finds common ground. Softens conflict, shows both sides.',                                                                          builtin: true },
-  { id: 'flirt',         label: 'Flirt',             hint: 'Playful and charming, with light innuendo and humor. Strictly SFW.',                                                                builtin: true },
-  { id: 'troll',         label: 'Troll 🔥',          hint: 'Chaos for the lulz. Provokes, twists, escalates. For flame wars.\n⚡ Recommended with Grok — less self-censorship.',                  builtin: true },
+  {
+    id: 'default',
+    label: 'Default',
+    hint: 'Neutral and balanced. No pronounced voice.',
+    builtin: true,
+  },
+  {
+    id: 'tech_founder',
+    label: 'Founder',
+    hint: 'Startup voice: concrete numbers, optimism, no buzzwords.',
+    builtin: true,
+  },
+  {
+    id: 'engineer',
+    label: 'Engineer',
+    hint: 'Precision with mild skepticism. Spots edge cases, asks for evidence.',
+    builtin: true,
+  },
+  {
+    id: 'ai_researcher',
+    label: 'AI Researcher',
+    hint: 'Nuanced and cautious. Separates facts from speculation, no hype.',
+    builtin: true,
+  },
+  {
+    id: 'casual_tech',
+    label: 'Friendly',
+    hint: 'Warm and human. Like writing to a friend.',
+    builtin: true,
+  },
+  {
+    id: 'skeptic',
+    label: 'Skeptic',
+    hint: 'Questions everything. Finds the weak point. Short and direct.',
+    builtin: true,
+  },
+  {
+    id: 'diplomat',
+    label: 'Diplomat',
+    hint: 'Finds common ground. Softens conflict, shows both sides.',
+    builtin: true,
+  },
+  {
+    id: 'flirt',
+    label: 'Flirt',
+    hint: 'Playful and charming, with light innuendo and humor. Strictly SFW.',
+    builtin: true,
+  },
+  {
+    id: 'troll',
+    label: 'Troll 🔥',
+    hint: 'Chaos for the lulz. Provokes, twists, escalates. For flame wars.\n⚡ Recommended with Grok — less self-censorship.',
+    builtin: true,
+  },
 ];
 
 async function loadPersonas() {
@@ -188,8 +270,10 @@ async function load() {
   await loadStorageStatus();
   currentState = {
     customPersonas: Array.isArray(prefs.customPersonas) ? prefs.customPersonas : [],
-    accountPreferences: prefs.accountPreferences && typeof prefs.accountPreferences === 'object'
-      ? prefs.accountPreferences : {}
+    accountPreferences:
+      prefs.accountPreferences && typeof prefs.accountPreferences === 'object'
+        ? prefs.accountPreferences
+        : {},
   };
 
   // OpenAI
@@ -231,7 +315,9 @@ async function load() {
   $('bgStyle').value = prefs.bgStyle || 'transparent';
   // Other
   $('dailyTokenBudget').value = prefs.dailyTokenBudget || 0;
-  $('replyVariants').value = String(Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)));
+  $('replyVariants').value = String(
+    Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)),
+  );
   $('mcpUrl').value = prefs.mcpUrl || '';
   $('mcpToken').value = prefs.mcpToken || '';
 
@@ -263,7 +349,9 @@ async function refreshPersonaUi(selectedPersonaId) {
 
 // === Custom personas ===
 
-function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+function clear(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
 function emptyHint(parent, text) {
   const div = document.createElement('div');
   div.className = 'hint muted';
@@ -331,7 +419,7 @@ async function deleteCustomPersona(id) {
   }
   await storageSet({
     customPersonas: currentState.customPersonas,
-    accountPreferences: currentState.accountPreferences
+    accountPreferences: currentState.accountPreferences,
   });
   renderCustomPersonas();
   renderAccountPrefs();
@@ -370,7 +458,10 @@ function renderAccountPrefs() {
 async function addAccountPref() {
   let handle = $('apHandle').value.trim().toLowerCase();
   const persona = $('apPersona').value;
-  if (!handle) { alert('Enter a handle, e.g. @yourname'); return; }
+  if (!handle) {
+    alert('Enter a handle, e.g. @yourname');
+    return;
+  }
   if (!handle.startsWith('@')) handle = '@' + handle;
   if (!/^@[a-z0-9_]{1,15}$/.test(handle)) {
     alert('Handle must match @[a-z0-9_]{1,15}');
@@ -400,7 +491,10 @@ async function refreshUsage() {
   const r = await sendMessage({ type: 'TTA_GET_USAGE' });
   const panel = $('usagePanel');
   clear(panel);
-  if (!r?.ok) { panel.textContent = 'Usage unavailable.'; return; }
+  if (!r?.ok) {
+    panel.textContent = 'Usage unavailable.';
+    return;
+  }
   const total = (r.usage.input || 0) + (r.usage.output || 0);
   const budget = r.budget || 0;
   const parts = [
@@ -410,7 +504,7 @@ async function refreshUsage() {
     [r.usage.output, 'b'],
     ' = ',
     [total, 'b'],
-    ` tokens across ${r.usage.calls} calls.`
+    ` tokens across ${r.usage.calls} calls.`,
   ];
   if (budget) {
     parts.push(' Budget ', [budget, 'b'], '; remaining ', [Math.max(0, budget - total), 'b'], '.');
@@ -439,14 +533,18 @@ async function runHealth() {
   const out = $('healthResult');
   out.textContent = 'Running…';
   const r = await sendMessage({ type: 'TTA_HEALTH_CHECK' });
-  if (!r?.ok) { out.textContent = 'Health check failed to run.'; return; }
+  if (!r?.ok) {
+    out.textContent = 'Health check failed to run.';
+    return;
+  }
   clear(out);
   const ul = document.createElement('ul');
   ul.className = 'health-list';
   for (const c of r.checks) {
     const li = document.createElement('li');
     li.className = c.ok ? 'health-ok' : c.warn ? 'health-warn' : 'health-fail';
-    li.textContent = (c.ok ? '✅ ' : c.warn ? '⚠️ ' : '❌ ') + c.name + (c.detail ? ' — ' + c.detail : '');
+    li.textContent =
+      (c.ok ? '✅ ' : c.warn ? '⚠️ ' : '❌ ') + c.name + (c.detail ? ' — ' + c.detail : '');
     ul.appendChild(li);
   }
   out.appendChild(ul);
@@ -484,9 +582,12 @@ async function exportDiagReport() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   try {
     await navigator.clipboard.writeText(md);
-    status.textContent = i18n('msg_report_copied') || 'Report copied to the clipboard and downloaded — paste it into the issue.';
+    status.textContent =
+      i18n('msg_report_copied') ||
+      'Report copied to the clipboard and downloaded — paste it into the issue.';
   } catch {
-    status.textContent = i18n('msg_report_downloaded') || 'Report downloaded — attach or paste it into the issue.';
+    status.textContent =
+      i18n('msg_report_downloaded') || 'Report downloaded — attach or paste it into the issue.';
   }
 }
 
@@ -561,7 +662,13 @@ function flashSaved(label = 'Saved', isError = false) {
   const prev = btn.textContent;
   btn.textContent = label;
   btn.style.color = isError ? 'var(--bad)' : '';
-  setTimeout(() => { btn.textContent = prev; btn.style.color = ''; }, isError ? 2500 : 1200);
+  setTimeout(
+    () => {
+      btn.textContent = prev;
+      btn.style.color = '';
+    },
+    isError ? 2500 : 1200,
+  );
 }
 
 // Если у пользователя сохранена модель, которой нет в списке (своя или старая),
@@ -596,9 +703,14 @@ const OPTIONAL_PROVIDER_ORIGINS = {
 // (ровно то, что покрывают optional_host_permissions). Порт шаблоны не учитывают.
 function customOriginPattern(raw) {
   let u;
-  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  try {
+    u = new URL(String(raw || '').trim());
+  } catch {
+    return null;
+  }
   if (u.protocol === 'https:') return `https://${u.hostname}/*`;
-  if (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)) return `http://${u.hostname}/*`;
+  if (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))
+    return `http://${u.hostname}/*`;
   return null;
 }
 
@@ -622,14 +734,18 @@ function wireAutoTest(inputId, storageKey, resultId, provider) {
   input.addEventListener('input', () => {
     clearTimeout(timer);
     const val = input.value.trim();
-    if (!val) { result.textContent = ''; return; }
+    if (!val) {
+      result.textContent = '';
+      return;
+    }
     if (!access) access = requestProviderAccess(provider);
     result.textContent = '…';
     result.style.color = '';
     timer = setTimeout(async () => {
       if (!(await access)) {
         access = null;
-        result.textContent = '❌ ' + (i18n('msg_access_denied') || 'Access to the provider API was not granted');
+        result.textContent =
+          '❌ ' + (i18n('msg_access_denied') || 'Access to the provider API was not granted');
         result.style.color = 'var(--bad)';
         return;
       }
@@ -710,7 +826,11 @@ async function refreshModelList(provider, btn) {
   const access = requestProviderAccess(provider);
   if (provider === 'custom') {
     if (!customOriginPattern($('customBaseUrl').value)) {
-      showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+      showStatus(
+        result,
+        false,
+        i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address',
+      );
       return;
     }
   }
@@ -718,7 +838,11 @@ async function refreshModelList(provider, btn) {
   btn.dataset.busy = '1';
   try {
     if (!(await access)) {
-      showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+      showStatus(
+        result,
+        false,
+        i18n('msg_access_denied') || 'Access to the provider API was not granted',
+      );
       return;
     }
     if (provider === 'custom') {
@@ -730,9 +854,17 @@ async function refreshModelList(provider, btn) {
     const r = await sendMessage({ type: 'TTA_LIST_MODELS', provider });
     if (r?.ok) {
       for (const id of fields.selects) populateModelField(id, r.models);
-      showStatus(result, true, i18n('msg_models_loaded', [String(r.models.length)]) || `Models loaded: ${r.models.length}`);
+      showStatus(
+        result,
+        true,
+        i18n('msg_models_loaded', [String(r.models.length)]) || `Models loaded: ${r.models.length}`,
+      );
     } else {
-      showStatus(result, false, (i18n('msg_models_failed') || 'Could not load models: ') + (r?.error || 'error'));
+      showStatus(
+        result,
+        false,
+        (i18n('msg_models_failed') || 'Could not load models: ') + (r?.error || 'error'),
+      );
     }
   } finally {
     btn.disabled = false;
@@ -749,14 +881,22 @@ function showStatus(el, ok, text) {
 async function testCustomProvider() {
   const result = $('testCustomResult');
   if (!customOriginPattern($('customBaseUrl').value)) {
-    showStatus(result, false, i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address');
+    showStatus(
+      result,
+      false,
+      i18n('msg_custom_bad_url') || 'Enter an https:// URL or a localhost address',
+    );
     return;
   }
   const access = requestProviderAccess('custom');
   result.textContent = '…';
   result.style.color = '';
   if (!(await access)) {
-    showStatus(result, false, i18n('msg_access_denied') || 'Access to the provider API was not granted');
+    showStatus(
+      result,
+      false,
+      i18n('msg_access_denied') || 'Access to the provider API was not granted',
+    );
     return;
   }
   await storageSet({
@@ -772,33 +912,38 @@ async function testCustomProvider() {
 // === Font picker ===
 
 const FONTS = [
-  { label: 'System UI',       value: 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial' },
-  { label: 'Inter',           value: 'Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial' },
-  { label: 'Roboto',          value: 'Roboto, system-ui, -apple-system, Segoe UI, Helvetica, Arial' },
+  { label: 'System UI', value: 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial' },
+  { label: 'Inter', value: 'Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial' },
+  { label: 'Roboto', value: 'Roboto, system-ui, -apple-system, Segoe UI, Helvetica, Arial' },
   { label: 'Helvetica / Arial', value: 'Helvetica, Arial, sans-serif' },
-  { label: 'Georgia',         value: 'Georgia, serif' },
-  { label: 'Courier New',     value: 'Courier New, monospace' },
+  { label: 'Georgia', value: 'Georgia, serif' },
+  { label: 'Courier New', value: 'Courier New, monospace' },
 ];
 
 function updateAppearancePreview() {
   const block = $('preview-tta-block');
   if (!block) return;
   const fontFamily = $('fontFamily').value;
-  const fontColor  = $('fontColor').value;
-  const bgStyle    = $('bgStyle').value;
+  const fontColor = $('fontColor').value;
+  const bgStyle = $('bgStyle').value;
   block.style.setProperty('--tta-font-family', fontFamily);
-  block.style.setProperty('--tta-font-color',  fontColor);
-  block.classList.toggle('bg-subtle',      bgStyle === 'subtle');
+  block.style.setProperty('--tta-font-color', fontColor);
+  block.classList.toggle('bg-subtle', bgStyle === 'subtle');
   block.classList.toggle('bg-transparent', bgStyle !== 'subtle');
 }
 
 function syncFontPicker(value) {
   const found = FONTS.find(f => f.value === value) || FONTS[0];
   const cur = $('fontPickerCurrent');
-  if (cur) { cur.textContent = found.label; cur.style.fontFamily = found.value; }
-  $('fontPickerList')?.querySelectorAll('button').forEach(btn => {
-    btn.classList.toggle('selected', btn.dataset.value === found.value);
-  });
+  if (cur) {
+    cur.textContent = found.label;
+    cur.style.fontFamily = found.value;
+  }
+  $('fontPickerList')
+    ?.querySelectorAll('button')
+    .forEach(btn => {
+      btn.classList.toggle('selected', btn.dataset.value === found.value);
+    });
 }
 
 function initFontPicker() {
@@ -825,7 +970,9 @@ function initFontPicker() {
     e.stopPropagation();
     list.hidden = !list.hidden;
   });
-  document.addEventListener('click', () => { list.hidden = true; });
+  document.addEventListener('click', () => {
+    list.hidden = true;
+  });
 }
 
 // === Big-card UI helpers ===
@@ -843,16 +990,39 @@ function syncToggleButtons() {
 }
 
 async function updateProviderDisplay() {
-  const prefs = await storageGet({ apiKey: '', grokApiKey: '', geminiApiKey: '', deepseekApiKey: '', anthropicApiKey: '', customBaseUrl: '', replyProvider: 'openai' });
+  const prefs = await storageGet({
+    apiKey: '',
+    grokApiKey: '',
+    geminiApiKey: '',
+    deepseekApiKey: '',
+    anthropicApiKey: '',
+    customBaseUrl: '',
+    replyProvider: 'openai',
+  });
   // У custom ключ необязателен — «подключён», если задан адрес.
-  const keyMap = { openai: prefs.apiKey, grok: prefs.grokApiKey, gemini: prefs.geminiApiKey, deepseek: prefs.deepseekApiKey, anthropic: prefs.anthropicApiKey, custom: prefs.customBaseUrl };
-  const nameMap = { openai: 'OpenAI', grok: 'Grok', gemini: 'Gemini', deepseek: 'DeepSeek', anthropic: 'Claude', custom: i18n('tab_custom') || 'Custom' };
+  const keyMap = {
+    openai: prefs.apiKey,
+    grok: prefs.grokApiKey,
+    gemini: prefs.geminiApiKey,
+    deepseek: prefs.deepseekApiKey,
+    anthropic: prefs.anthropicApiKey,
+    custom: prefs.customBaseUrl,
+  };
+  const nameMap = {
+    openai: 'OpenAI',
+    grok: 'Grok',
+    gemini: 'Gemini',
+    deepseek: 'DeepSeek',
+    anthropic: 'Claude',
+    custom: i18n('tab_custom') || 'Custom',
+  };
   const active = prefs.replyProvider || 'openai';
   const hasKey = Boolean(keyMap[active]);
   const sub = $('card-provider-sub');
   if (!sub) return;
   if (hasKey) {
-    sub.textContent = (i18n('card_provider_sub_connected', [nameMap[active]]) || `✓ ${nameMap[active]} connected`);
+    sub.textContent =
+      i18n('card_provider_sub_connected', [nameMap[active]]) || `✓ ${nameMap[active]} connected`;
     sub.className = 'feat-card-sub ok';
   } else {
     sub.textContent = i18n('card_provider_sub_no_key') || 'No API key';
@@ -868,38 +1038,47 @@ const AD_KEYS = {
   removeCompletely: 'removeAdsCompletely',
   chillMode: 'chillModeEnabled',
   count: 'blockedAdsCount',
-  last: 'lastBlockedTime'
+  last: 'lastBlockedTime',
 };
 
 async function loadAdSettings() {
   const store = await new Promise(resolve =>
-    chrome.storage.local.get({
-      [AD_KEYS.enabled]: false,  // opt-in, disabled by default
-      [AD_KEYS.panel]: false,
-      [AD_KEYS.removeCompletely]: true,
-      [AD_KEYS.chillMode]: false,
-      [AD_KEYS.count]: 0,
-      [AD_KEYS.last]: null
-    }, resolve)
+    chrome.storage.local.get(
+      {
+        [AD_KEYS.enabled]: false, // opt-in, disabled by default
+        [AD_KEYS.panel]: false,
+        [AD_KEYS.removeCompletely]: true,
+        [AD_KEYS.chillMode]: false,
+        [AD_KEYS.count]: 0,
+        [AD_KEYS.last]: null,
+      },
+      resolve,
+    ),
   );
-  const adEnabled = $('adEnabled'), adPanel = $('adPanel'), adMode = $('adMode');
-  const adCount = $('adCount'), adLast = $('adLast');
+  const adEnabled = $('adEnabled'),
+    adPanel = $('adPanel'),
+    adMode = $('adMode');
+  const adCount = $('adCount'),
+    adLast = $('adLast');
   if (adEnabled) adEnabled.checked = Boolean(store[AD_KEYS.enabled]);
   if (adPanel) adPanel.checked = Boolean(store[AD_KEYS.panel]);
   if (adMode) {
     const remove = Boolean(store[AD_KEYS.removeCompletely]);
     const chill = Boolean(store[AD_KEYS.chillMode]);
-    adMode.value = remove ? 'remove' : (chill ? 'chill' : 'message');
+    adMode.value = remove ? 'remove' : chill ? 'chill' : 'message';
   }
   if (adCount) adCount.textContent = String(store[AD_KEYS.count] || 0);
-  if (adLast) adLast.textContent = store[AD_KEYS.last] ? new Date(store[AD_KEYS.last]).toLocaleString() : '—';
+  if (adLast)
+    adLast.textContent = store[AD_KEYS.last] ? new Date(store[AD_KEYS.last]).toLocaleString() : '—';
   syncToggleButtons();
 }
 
 async function sendToAllXTabs(message) {
   try {
     const tabs = await chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
-    await Promise.all((tabs || []).map(t => chrome.tabs.sendMessage(t.id, message).catch(() => {})));
+    await Promise.all(
+      (tabs || []).map(t => chrome.tabs.sendMessage(t.id, message).catch(() => {})),
+    );
   } catch (_) {}
 }
 
@@ -910,18 +1089,31 @@ async function saveAdSettings() {
   const removeCompletely = mode === 'remove';
   const chillMode = mode === 'chill';
   await new Promise(resolve =>
-    chrome.storage.local.set({
-      [AD_KEYS.enabled]: enabled,
-      [AD_KEYS.panel]: panel,
-      [AD_KEYS.removeCompletely]: removeCompletely,
-      [AD_KEYS.chillMode]: chillMode
-    }, resolve)
+    chrome.storage.local.set(
+      {
+        [AD_KEYS.enabled]: enabled,
+        [AD_KEYS.panel]: panel,
+        [AD_KEYS.removeCompletely]: removeCompletely,
+        [AD_KEYS.chillMode]: chillMode,
+      },
+      resolve,
+    ),
   );
   await sendToAllXTabs({ type: 'TTA_ADBLOCK', name: 'TOGGLE_ENABLED', enabled });
   await sendToAllXTabs({ type: 'TTA_ADBLOCK', name: 'TOGGLE_PANEL', visible: panel });
-  await sendToAllXTabs({ type: 'TTA_ADBLOCK', name: 'UPDATE_SETTINGS', removeCompletely, chillMode });
+  await sendToAllXTabs({
+    type: 'TTA_ADBLOCK',
+    name: 'UPDATE_SETTINGS',
+    removeCompletely,
+    chillMode,
+  });
   const btn = $('adSave');
-  if (btn) { btn.textContent = 'Saved'; setTimeout(() => { btn.textContent = 'Save'; }, 1000); }
+  if (btn) {
+    btn.textContent = 'Saved';
+    setTimeout(() => {
+      btn.textContent = 'Save';
+    }, 1000);
+  }
 }
 
 async function forceRefreshAds() {
@@ -933,7 +1125,10 @@ document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
   load();
   $('save').addEventListener('click', save);
-  for (const [id, field] of [['syncSettings', 'syncSettings'], ['syncSecrets', 'syncSecrets']]) {
+  for (const [id, field] of [
+    ['syncSettings', 'syncSettings'],
+    ['syncSecrets', 'syncSecrets'],
+  ]) {
     $(id)?.addEventListener('change', async e => {
       const on = e.target.checked;
       try {
@@ -967,8 +1162,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const isOpen = edit.style.display !== 'none';
     edit.style.display = isOpen ? 'none' : '';
     $('provider-toggle-btn').textContent = isOpen
-      ? (i18n('btn_configure') || 'Configure')
-      : (i18n('btn_done') || 'Done');
+      ? i18n('btn_configure') || 'Configure'
+      : i18n('btn_done') || 'Done';
     if (isOpen) updateProviderDisplay();
   });
 
@@ -993,7 +1188,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab;
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.provider-tab').forEach(p => p.classList.toggle('active', p.id === 'ptab-' + tab));
+      document
+        .querySelectorAll('.provider-tab')
+        .forEach(p => p.classList.toggle('active', p.id === 'ptab-' + tab));
     });
   });
   initFontPicker();
@@ -1032,8 +1229,10 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if (AD_KEYS.count in changes) $('adCount').textContent = String(changes[AD_KEYS.count].newValue || 0);
-      if (AD_KEYS.last in changes && changes[AD_KEYS.last].newValue) $('adLast').textContent = new Date(changes[AD_KEYS.last].newValue).toLocaleString();
+      if (AD_KEYS.count in changes)
+        $('adCount').textContent = String(changes[AD_KEYS.count].newValue || 0);
+      if (AD_KEYS.last in changes && changes[AD_KEYS.last].newValue)
+        $('adLast').textContent = new Date(changes[AD_KEYS.last].newValue).toLocaleString();
     });
   } catch (_) {}
 
@@ -1044,20 +1243,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
 const OB_KEY_LINKS = {
   openai: 'https://platform.openai.com/api-keys',
-  grok:   'https://console.x.ai',
-  gemini: 'https://aistudio.google.com/app/apikey'
+  grok: 'https://console.x.ai',
+  gemini: 'https://aistudio.google.com/app/apikey',
 };
 
 const OB_KEY_PLACEHOLDERS = {
   openai: 'sk-…',
-  grok:   'xai-…',
-  gemini: 'AIza…'
+  grok: 'xai-…',
+  gemini: 'AIza…',
 };
 
 const OB_STORAGE_KEYS = {
   openai: 'apiKey',
-  grok:   'grokApiKey',
-  gemini: 'geminiApiKey'
+  grok: 'grokApiKey',
+  gemini: 'geminiApiKey',
 };
 
 async function initOnboarding() {
@@ -1110,7 +1309,11 @@ async function initOnboarding() {
     const val = $('ob-apiKey').value.trim();
     const status = $('ob-key-status');
     $('ob-next-1').disabled = !val;
-    if (!val) { status.textContent = ''; keyOk = false; return; }
+    if (!val) {
+      status.textContent = '';
+      keyOk = false;
+      return;
+    }
     status.textContent = '…';
     status.style.color = '';
     obTimer = setTimeout(async () => {
@@ -1119,8 +1322,8 @@ async function initOnboarding() {
       const r = await sendMessage({ type: 'TTA_TEST_KEY', provider: selectedProvider });
       keyOk = Boolean(r?.ok);
       status.textContent = keyOk
-        ? ('✅ ' + (i18n('msg_key_ok') || 'Key looks good'))
-        : ('❌ ' + (r?.error || i18n('msg_key_bad') || 'Key check failed'));
+        ? '✅ ' + (i18n('msg_key_ok') || 'Key looks good')
+        : '❌ ' + (r?.error || i18n('msg_key_bad') || 'Key check failed');
       status.style.color = keyOk ? 'var(--ok)' : 'var(--bad)';
       $('ob-next-1').disabled = !val;
     }, 700);
@@ -1140,22 +1343,23 @@ async function initOnboarding() {
     await storageSet({ targetLanguage: lang });
     if ($('targetLanguage')) $('targetLanguage').value = lang;
 
-    const providerLabel = { openai: 'OpenAI', grok: 'Grok (xAI)', gemini: 'Google Gemini' }[selectedProvider] || selectedProvider;
+    const providerLabel =
+      { openai: 'OpenAI', grok: 'Grok (xAI)', gemini: 'Google Gemini' }[selectedProvider] ||
+      selectedProvider;
     const langLabel = $('ob-lang').options[$('ob-lang').selectedIndex]?.text || lang;
-    $('ob-summary').textContent = (
-      i18n('ob_summary', [providerLabel, langLabel])
-      || `Provider: ${providerLabel}. Translate to: ${langLabel}. All three features (translate, explain, reply) go to this provider.`
-    );
+    $('ob-summary').textContent =
+      i18n('ob_summary', [providerLabel, langLabel]) ||
+      `Provider: ${providerLabel}. Translate to: ${langLabel}. All three features (translate, explain, reply) go to this provider.`;
 
     if (selectedProvider) {
       await storageSet({
         translateAiProvider: selectedProvider,
-        explainProvider:     selectedProvider,
-        replyProvider:       selectedProvider
+        explainProvider: selectedProvider,
+        replyProvider: selectedProvider,
       });
       if ($('translateAiProvider')) $('translateAiProvider').value = selectedProvider;
-      if ($('explainProvider'))     $('explainProvider').value     = selectedProvider;
-      if ($('replyProvider'))       $('replyProvider').value       = selectedProvider;
+      if ($('explainProvider')) $('explainProvider').value = selectedProvider;
+      if ($('replyProvider')) $('replyProvider').value = selectedProvider;
     }
 
     setStep(3);
