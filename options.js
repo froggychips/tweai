@@ -173,6 +173,7 @@ const baseDefaults = {
   accountPreferences: {},
   // Token budget
   dailyTokenBudget: 0,
+  modelPrices: {},
   // Reply drafts per click (1–3)
   replyVariants: 1,
   // MCP
@@ -620,41 +621,104 @@ function updateTranslateLangsHint() {
   $('autoTranslateLangsHint').textContent = text;
 }
 
-// === Token budget ===
+// === Token budget and spending ===
+
+const formatNumber = n => n.toLocaleString();
+const formatUsd = n => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+
+function costText({ usd, unpriced }) {
+  if (unpriced && !usd) return i18n('usage_price_unknown') || 'price unknown';
+  const cost = usd > 0 && usd < 0.01 ? '< ' + formatUsd(0.01) : formatUsd(usd);
+  if (!unpriced) return cost;
+  const tokens = formatNumber(unpriced);
+  return (
+    i18n('usage_cost_partial', [cost, tokens]) || `${cost} + ${tokens} tokens of unknown price`
+  );
+}
+
+// 'provider:model' → model; Custom is named because it can serve any provider's models.
+function usageModelName(key) {
+  if (!key) return i18n('usage_no_breakdown') || 'Older data, not split by model';
+  const model = key.slice(key.indexOf(':') + 1);
+  return key.startsWith('custom:') ? `${i18n('tab_custom') || 'Custom'}: ${model}` : model;
+}
+
+// Fields for the user's own price; the list price is the placeholder. Not needed when the
+// exact cost is known.
+function priceFields({ key, exact, listPrice, ownPrice }) {
+  if (!key || exact) return '—';
+  const model = usageModelName(key);
+  const labels = [
+    i18n('usage_price_in_aria', [model]) || `${model}: USD per 1M input tokens`,
+    i18n('usage_price_out_aria', [model]) || `${model}: USD per 1M output tokens`,
+  ];
+  const box = document.createElement('div');
+  box.className = 'usage-price';
+  box.dataset.key = key;
+  for (const [i, label] of labels.entries()) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.step = 'any';
+    input.value = ownPrice?.[i] ?? '';
+    input.placeholder = listPrice?.[i] ?? '?';
+    input.setAttribute('aria-label', label);
+    box.append(input);
+  }
+  return box;
+}
+
+// Saved prices with the table's fields applied: both empty — back to the list price.
+async function editedModelPrices() {
+  const { modelPrices } = await storageGet({ modelPrices: {} });
+  for (const box of document.querySelectorAll('.usage-price')) {
+    const inputs = [...box.children];
+    if (inputs.some(el => el.value))
+      modelPrices[box.dataset.key] = inputs.map(el =>
+        Math.max(0, parseFloat(el.value || el.placeholder) || 0),
+      );
+    else delete modelPrices[box.dataset.key];
+  }
+  return modelPrices;
+}
 
 async function refreshUsage() {
   const r = await sendMessage({ type: 'TTA_GET_USAGE' });
   const panel = $('usagePanel');
-  clear(panel);
   if (!r?.ok) {
-    panel.textContent = 'Usage unavailable.';
+    panel.textContent = i18n('usage_unavailable') || 'Usage unavailable.';
     return;
   }
-  const total = (r.usage.input || 0) + (r.usage.output || 0);
-  const budget = r.budget || 0;
-  const parts = [
-    `Today (${r.day}) — input `,
-    [r.usage.input, 'b'],
-    ' + output ',
-    [r.usage.output, 'b'],
-    ' = ',
-    [total, 'b'],
-    ` tokens across ${r.usage.calls} calls.`,
-  ];
-  if (budget) {
-    parts.push(' Budget ', [budget, 'b'], '; remaining ', [Math.max(0, budget - total), 'b'], '.');
-  } else {
-    parts.push(' No daily budget set.');
+  const used = formatNumber(r.usage.input + r.usage.output);
+  const limit = formatNumber(r.budget || 0);
+  panel.textContent = r.budget
+    ? i18n('usage_limit_used', [used, limit]) ||
+      `Counted toward today's limit: ${used} of ${limit} tokens.`
+    : i18n('usage_no_limit') || 'No daily limit set.';
+  $('usageReset').hidden = !r.budget;
+
+  for (const [i, p] of r.periods.entries()) {
+    const [, calls, tokens, cost] = $('usagePeriods').rows[i].cells;
+    calls.textContent = formatNumber(p.calls);
+    tokens.textContent = formatNumber(p.input + p.output);
+    cost.textContent = costText(p);
   }
-  for (const part of parts) {
-    if (Array.isArray(part)) {
-      const tag = document.createElement(part[1]);
-      tag.textContent = String(part[0]);
-      panel.appendChild(tag);
-    } else {
-      panel.appendChild(document.createTextNode(part));
-    }
+
+  const table = $('usageModels');
+  clear(table);
+  for (const m of r.models) {
+    const row = table.insertRow();
+    row.insertCell().append(usageModelName(m.key));
+    row.insertCell().append(formatNumber(m.calls));
+    row.insertCell().append(`${formatNumber(m.input)} / ${formatNumber(m.output)}`);
+    row.insertCell().append(costText(m));
+    row.insertCell().append(priceFields(m));
   }
+  $('usageByModel').hidden = !r.models.length;
+  const date = new Date(r.pricesChecked).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  $('usageNote').textContent =
+    i18n('usage_note', [date]) ||
+    `Estimate: tokens × list prices as of ${date}, without cache discounts. Grok and OpenRouter report the exact amount. If your price differs (0 on Gemini's free tier), enter it in the table and press Save.`;
 }
 
 async function resetUsage() {
@@ -749,6 +813,7 @@ async function save() {
   }
   if ($('storageError')) $('storageError').hidden = true;
   flashSaved();
+  await refreshUsage(); // the limit and prices may have changed
 }
 
 async function saveFields() {
@@ -792,6 +857,7 @@ async function saveFields() {
     // Personas / budget
     persona: $('persona').value,
     dailyTokenBudget: Math.max(0, parseInt($('dailyTokenBudget').value, 10) || 0),
+    modelPrices: await editedModelPrices(),
     replyVariants: Math.min(3, Math.max(1, parseInt($('replyVariants').value, 10) || 1)),
     // MCP
     mcpUrl: $('mcpUrl').value.trim(),

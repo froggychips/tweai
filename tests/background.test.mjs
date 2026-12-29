@@ -452,7 +452,9 @@ test('Anthropic: Messages API wire format, system extraction, parse, usage', asy
   assert.equal(req.body.messages.length, 1);
   assert.match(req.body.messages[0].content, /<<<TWEET/);
   const today = new Date().toLocaleDateString('sv-SE');
-  assert.deepEqual({ ...bg.local['usage:' + today] }, { input: 11, output: 7, calls: 1 });
+  assert.deepEqual(bg.local['usage:' + today].models, {
+    'anthropic:claude-haiku-5-5': { input: 11, output: 7, calls: 1 },
+  });
 });
 
 test('Anthropic: missing key → error; new keys never sent to content scripts', async () => {

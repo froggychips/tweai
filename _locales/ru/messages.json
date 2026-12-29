@@ -128,6 +128,53 @@
   "label_daily_tokens": { "message": "Токенов в день" },
   "budget_unlimited_hint": { "message": "(0 = без лимита)" },
   "btn_reset_counter": { "message": "↺ Сбросить счётчик" },
+  "usage_limit_used": {
+    "message": "В счёт сегодняшнего лимита: $USED$ из $LIMIT$ токенов.",
+    "placeholders": {
+      "used": { "content": "$1", "example": "12,300" },
+      "limit": { "content": "$2", "example": "50,000" }
+    }
+  },
+  "usage_no_limit": { "message": "Дневной лимит не задан." },
+  "usage_unavailable": { "message": "Данные о расходах недоступны." },
+  "usage_spending": { "message": "Расходы" },
+  "usage_calls": { "message": "Запросы" },
+  "usage_tokens": { "message": "Токены" },
+  "usage_cost": { "message": "Стоимость (оценка)" },
+  "usage_today": { "message": "Сегодня" },
+  "usage_7_days": { "message": "7 дней" },
+  "usage_30_days": { "message": "30 дней" },
+  "usage_by_model": { "message": "По моделям за 30 дней" },
+  "usage_model": { "message": "Модель" },
+  "usage_tokens_in_out": { "message": "Токены: вход / выход" },
+  "usage_price": { "message": "USD за 1 млн токенов: вход / выход" },
+  "usage_price_in_aria": {
+    "message": "$MODEL$: USD за 1 млн входных токенов",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_out_aria": {
+    "message": "$MODEL$: USD за 1 млн выходных токенов",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_unknown": { "message": "цена неизвестна" },
+  "usage_cost_partial": {
+    "message": "$COST$ + $TOKENS$ токенов по неизвестной цене",
+    "placeholders": {
+      "cost": { "content": "$1", "example": "$0.12" },
+      "tokens": { "content": "$2", "example": "3,000" }
+    }
+  },
+  "usage_no_breakdown": { "message": "Старые данные без разбивки по моделям" },
+  "usage_note": {
+    "message": "Оценка: токены × цены провайдеров на $DATE$, без скидок за кэш. Grok и OpenRouter сообщают точную сумму. Если у вас другая цена (0 на бесплатном тарифе Gemini), впишите её в таблицу и нажмите «Сохранить».",
+    "placeholders": {
+      "date": { "content": "$1", "example": "12/29/2026" }
+    }
+  },
 
   "section_dev_title": { "message": "🛠 Для разработчиков" },
   "section_mcp_title": { "message": "⚡ MCP Gateway" },

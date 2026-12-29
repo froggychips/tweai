@@ -128,6 +128,53 @@
   "label_daily_tokens": { "message": "Tokens per day" },
   "budget_unlimited_hint": { "message": "(0 = unlimited)" },
   "btn_reset_counter": { "message": "↺ Reset counter" },
+  "usage_limit_used": {
+    "message": "Counted toward today's limit: $USED$ of $LIMIT$ tokens.",
+    "placeholders": {
+      "used": { "content": "$1", "example": "12,300" },
+      "limit": { "content": "$2", "example": "50,000" }
+    }
+  },
+  "usage_no_limit": { "message": "No daily limit set." },
+  "usage_unavailable": { "message": "Usage unavailable." },
+  "usage_spending": { "message": "Spending" },
+  "usage_calls": { "message": "Requests" },
+  "usage_tokens": { "message": "Tokens" },
+  "usage_cost": { "message": "Cost (estimate)" },
+  "usage_today": { "message": "Today" },
+  "usage_7_days": { "message": "7 days" },
+  "usage_30_days": { "message": "30 days" },
+  "usage_by_model": { "message": "By model, 30 days" },
+  "usage_model": { "message": "Model" },
+  "usage_tokens_in_out": { "message": "Tokens: in / out" },
+  "usage_price": { "message": "USD per 1M tokens: in / out" },
+  "usage_price_in_aria": {
+    "message": "$MODEL$: USD per 1M input tokens",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_out_aria": {
+    "message": "$MODEL$: USD per 1M output tokens",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_unknown": { "message": "price unknown" },
+  "usage_cost_partial": {
+    "message": "$COST$ + $TOKENS$ tokens of unknown price",
+    "placeholders": {
+      "cost": { "content": "$1", "example": "$0.12" },
+      "tokens": { "content": "$2", "example": "3,000" }
+    }
+  },
+  "usage_no_breakdown": { "message": "Older data, not split by model" },
+  "usage_note": {
+    "message": "Estimate: tokens × list prices as of $DATE$, without cache discounts. Grok and OpenRouter report the exact amount. If your price differs (0 on Gemini's free tier), enter it in the table and press Save.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "12/29/2026" }
+    }
+  },
 
   "section_dev_title": { "message": "🛠 For developers" },
   "section_mcp_title": { "message": "⚡ MCP Gateway" },
