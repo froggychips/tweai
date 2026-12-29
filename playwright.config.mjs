@@ -14,7 +14,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   projects: [
-    { name: 'fixtures', testMatch: 'canary.spec.mjs' },
+    { name: 'fixtures', testMatch: ['canary.spec.mjs', 'voice.spec.mjs'] },
     { name: 'live', testMatch: 'live.spec.mjs', retries: 0 },
   ],
 });
