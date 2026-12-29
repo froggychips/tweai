@@ -137,6 +137,17 @@ test("TweAI's own prompt field never passes for a field of X", () => {
   env.close();
 });
 
+test('our prompt field under a new post does not trigger a search for a message box', async () => {
+  const env = loadContentScript(`<main>${tweet()}</main>`);
+  await env.tick(300);
+  const misses = () => env.window.TTASelectors._getHealth().dmComposer.miss;
+  const atStart = misses(); // the full scan
+  env.document.querySelector('main').insertAdjacentHTML('beforeend', tweet({ text: 'New post' }));
+  await env.tick(600);
+  assert.equal(env.document.querySelectorAll('.tta-translation').length, 2);
+  assert.equal(misses(), atStart);
+});
+
 test('DM box without testid: repeated scans do not nest prompt lines into each other', async () => {
   const env = await openPage(
     '<main><div aria-label="Start a new message"><div><textarea id="dm"></textarea></div></div></main>',

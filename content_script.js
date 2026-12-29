@@ -1197,6 +1197,9 @@ function scheduleScan(roots) {
   scanTimer = setTimeout(flushScan, SCAN_DEBOUNCE_MS);
 }
 
+// Our own prompt field comes with every post and says nothing about messages.
+const X_TEXT_FIELD = 'textarea:not(.tta-compose-input), [role="textbox"]';
+
 function flushScan() {
   scanTimer = null;
   const roots = [...pendingRoots].filter(r => r.isConnected);
@@ -1213,11 +1216,7 @@ function flushScan() {
     const own = root.closest?.('article');
     if (own) articles.add(own);
     for (const a of root.querySelectorAll('article')) articles.add(a);
-    if (
-      !maybeDm &&
-      (root.matches?.('textarea, [role="textbox"]') ||
-        root.querySelector('textarea, [role="textbox"]'))
-    )
+    if (!maybeDm && (root.matches?.(X_TEXT_FIELD) || root.querySelector(X_TEXT_FIELD)))
       maybeDm = true;
     wireSettings(root);
     cleanupXLabels(root);
