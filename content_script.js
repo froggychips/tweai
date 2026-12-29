@@ -76,6 +76,7 @@ async function ask(msg) {
   try {
     return (await chrome.runtime.sendMessage(msg)) || { ok: false };
   } catch (e) {
+    orphaned(); // then the reload notice explains the error
     return { ok: false, error: String(e) };
   }
 }
