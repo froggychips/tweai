@@ -176,6 +176,19 @@ export function loadContentScript(body, opts = {}) {
   };
 }
 
+// What Chromium does to a content script whose extension was updated, reloaded or removed:
+// runtime.id disappears, every chrome.* call throws.
+export function orphan(env) {
+  const dead = () => {
+    throw new Error('Extension context invalidated.');
+  };
+  const { chrome } = env.window;
+  chrome.runtime.id = undefined;
+  Object.assign(chrome.runtime, { sendMessage: dead, connect: dead });
+  Object.assign(chrome.i18n, { getMessage: dead, detectLanguage: dead });
+  Object.assign(chrome.storage.local, { get: dead, set: dead, remove: dead });
+}
+
 export const tweet = ({
   handle = 'alice',
   text = 'Hello world',

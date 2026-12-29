@@ -3,7 +3,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadContentScript, loadScripts, tweet } from './helpers/dom.mjs';
+import { loadContentScript, loadScripts, orphan, tweet } from './helpers/dom.mjs';
 import { loadBackground } from './helpers/background.mjs';
 
 const X_STUB = fs.readFileSync(new URL('./fixtures/x/composer.js', import.meta.url), 'utf8');
@@ -288,6 +288,20 @@ test('status page: inline box for its own post, never for another one', async ()
   assert.equal(blockOf(env, 0).status.textContent, '');
 });
 
+test('TweAI was updated under an open tab: a finished draft can still be inserted', async () => {
+  const env = await openPage(`<main>${tweet()}</main>`);
+  env.window.XStub.openDialogOnReply();
+  const ui = blockOf(env);
+  ui.reply.click();
+  await until(() => !ui.insert.disabled, 'draft');
+  orphan(env);
+  ui.insert.click();
+  await until(() => boxIn(env, '[role="dialog"]')?.editor.text === 'Nice one', 'inserted');
+  ui.refine('shorter').click();
+  assert.equal(ui.draft.textContent, 'Nice one', 'an edit needs the extension: the draft stays');
+  assert.ok(env.document.querySelector('.tta-reload-notice'));
+});
+
 test('ttaInsertText: rich editors get a paste, plain fields are typed into', async () => {
   const env = await openPage(`${COMPOSER}<div contenteditable="true"></div><textarea></textarea>`);
   const [rich, bare] = env.document.querySelectorAll('[contenteditable]');
@@ -556,21 +570,6 @@ test('connection lost with several variants: the picked draft stays, the reason 
 
 // --- Language of the reply ---
 
-test('getTweetLanguage: ISO 639-1 codes only', async () => {
-  const env = await openPage(`<main>${tweet()}</main>`);
-  const text = env.document.querySelector('[data-testid="tweetText"]');
-  const cases = { de: 'de', 'en-GB': 'en', in: 'id', iw: 'he' };
-  for (const code of ['und', 'zxx', 'qme', 'qht', 'art', '']) cases[code] = null;
-  for (const [lang, expected] of Object.entries(cases)) {
-    text.lang = lang;
-    assert.equal(
-      env.run(`getTweetLanguage(document.querySelector('article'))`),
-      expected,
-      `lang="${lang}"`,
-    );
-  }
-});
-
 const foreign = lang => tweet({ text: 'Guten Tag' }).replace('lang="en"', `lang="${lang}"`);
 
 test("replyLanguage 'tweet': inserted as is, translation only on request", async () => {
@@ -603,6 +602,24 @@ test("replyLanguage 'tweet': inserted as is, translation only on request", async
     assert.equal(env.ports.at(-1).posted[0].payload.tweetLang, tweetLang);
     assert.equal(other.showTranslation.hidden, hidden);
   }
+});
+
+test('translations of a draft name its language: Chrome mixes up close ones', async () => {
+  const asked = [];
+  const on = {
+    TTA_TRANSLATE_TWEET: ({ target, lang }) => {
+      asked.push(`${lang} → ${target}`);
+      return { ok: true, text: 'translated' };
+    },
+  };
+  const env = await openPage(`<main>${foreign('uk')}</main>`, { uiLang: 'ru-RU', on });
+  const ui = blockOf(env);
+  ui.reply.click();
+  await until(() => !ui.insert.disabled, 'draft');
+  ui.showTranslation.click();
+  const mine = { uiLang: 'fil', on, prefs: { replyLanguage: 'mine' } };
+  await draftAndInsert(blockOf(await openPage(`<main>${foreign('uk')}</main>`, mine)));
+  assert.deepEqual(asked, ['uk → ru', 'tl → uk']);
 });
 
 test('show translation: a failure is reported and can be retried', async () => {

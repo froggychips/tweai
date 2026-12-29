@@ -231,15 +231,6 @@ function extractTweetPayload(article) {
   return { type, text: ownText || getTweetText(article), quotedText, thread };
 }
 
-// ISO 639-1 code X put on the tweet text, or null. Posts without a language get codes of
-// X's own (und, zxx, qme, qht…); two languages still go by their retired codes.
-const X_LANG_ALIASES = { in: 'id', iw: 'he' };
-function getTweetLanguage(article) {
-  const lang = TTASelectors.findTweetAnchor(article).getAttribute('lang') || '';
-  const code = lang.toLowerCase().match(/^([a-z]{2})(?:-|$)/)?.[1];
-  return code ? X_LANG_ALIASES[code] || code : null;
-}
-
 // Collect up to 5 tweets above the given article on a status page,
 // labelled by author handle so the model knows who said what.
 function collectThreadAbove(article) {
@@ -656,6 +647,13 @@ function langCode(tag) {
   return /^[a-z]{2}$/.test(code) ? code : null;
 }
 
+// The language the user reads: "Translate to" or the browser's. A real language, not
+// 'auto': translations are cached per language, and the browser language can change.
+function userLanguage(prefs, uiLang) {
+  const target = prefs?.targetLanguage || 'auto';
+  return langCode(target === 'auto' ? uiLang : target) || target;
+}
+
 // The language X detected for the post (`lang` on the text node), or null if unknown.
 function tweetLang(article) {
   return langCode(TTASelectors.findTweetAnchor(article).getAttribute('lang'));
@@ -993,7 +991,7 @@ function createDraft(area, { insertBtn, stopBtn, startBtn, insert, translateTo =
     refresh();
     const r = await ask({
       type: 'TTA_TRANSLATE_TWEET',
-      payload: { text: shown, target: translateTo(payload) },
+      payload: { text: shown, target: translateTo(payload), lang: payload.tweetLang },
     });
     if (draft !== shown) return;
     if (r.ok) translation.textContent = r.text;
@@ -1047,7 +1045,7 @@ function wireReply(article, submenu, txt) {
     const payload = {
       // Extracted at click time — thread context may have loaded since attach.
       tweetPayload: extractTweetPayload(article) || { type: 'original', text: txt },
-      tweetLang: getTweetLanguage(article),
+      tweetLang: tweetLang(article),
       style: q('[data-style-select]').value || 'formal',
       persona: q('[data-persona-select]').value || 'default',
       censorshipOff: q('[data-tta-censor]').checked,
@@ -1058,8 +1056,7 @@ function wireReply(article, submenu, txt) {
       getPrefs(),
       deepContext ? collectDeepContext(article) : '',
     ]);
-    const target = prefs?.targetLanguage || 'auto';
-    userLang = target === 'auto' ? (uiLang || 'en').slice(0, 2) : target;
+    userLang = userLanguage(prefs, uiLang);
     const replyLanguage = prefs?.replyLanguage === 'mine' ? 'mine' : 'tweet';
     return { ...payload, context, replyLanguage };
   };
@@ -1073,7 +1070,7 @@ function wireReply(article, submenu, txt) {
       target = r.iso;
     }
     if (!target || target === 'und' || target === userLang) return { ok: true, text };
-    return ask({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } });
+    return ask({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target, lang: userLang } });
   }
 
   const draft = createDraft(q('.tta-reply-out'), {
@@ -1108,10 +1105,7 @@ async function attachToTweet(article) {
   }
   const { prefs, uiLang } = await getPrefs();
   if (orphaned()) return;
-  // The real language, not 'auto': translations are cached per language, and the browser
-  // language can change.
-  const targetPref = prefs?.targetLanguage || 'auto';
-  const target = langCode(targetPref === 'auto' ? uiLang : targetPref) || targetPref;
+  const target = userLanguage(prefs, uiLang);
   const lang = tweetLang(article);
   const auto = !!prefs?.autoTranslateTweets && wantsAutoTranslate(lang, target, prefs);
 
@@ -1255,8 +1249,9 @@ function cleanupXLabels(root) {
 // After an update, a reload or a removal of the extension this script keeps running on
 // the page, but every chrome.* call fails ("Extension context invalidated") and only a
 // page reload helps. Say so instead of letting each button fail on its own.
+// Tweet and Insert are left out: a finished draft goes into X's field without the extension.
 const OWN_CONTROLS =
-  ':is(.tta-translation, .tta-compose-line) :is(button, select, input, textarea, label, [data-tta-act]), [class^="tta-dm-"]';
+  ':is(.tta-translation, .tta-compose-line) :is(button:not(.tta-copy-reply), select, input, textarea, label, [data-tta-act])';
 let pageObserver = null;
 let reloadNotice = null;
 let reloadNoticeShown = false;

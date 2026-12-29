@@ -2,19 +2,7 @@
 // content script keeps running without chrome.*. It must say so once and stop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadContentScript, tweet } from './helpers/dom.mjs';
-
-// What Chromium does to such a script: runtime.id disappears, every chrome.* call throws.
-function orphan(env) {
-  const dead = () => {
-    throw new Error('Extension context invalidated.');
-  };
-  const { chrome } = env.window;
-  chrome.runtime.id = undefined;
-  Object.assign(chrome.runtime, { sendMessage: dead, connect: dead });
-  Object.assign(chrome.i18n, { getMessage: dead, detectLanguage: dead });
-  Object.assign(chrome.storage.local, { get: dead, set: dead, remove: dead });
-}
+import { loadContentScript, orphan, tweet } from './helpers/dom.mjs';
 
 async function openTab(opts = {}) {
   const env = loadContentScript(`<main id="feed">${tweet()}</main>`, opts);
