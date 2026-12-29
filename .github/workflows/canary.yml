@@ -8,8 +8,11 @@ name: Selector canary
 on:
   pull_request:
     paths:
-      - selectors.js
-      - content_script.js
+      - '*.js'
+      - '*.html'
+      - '*.css'
+      - manifest.json
+      - tools/build.mjs
       - tests/e2e/**
       - tests/fixtures/**
       - playwright.config.mjs

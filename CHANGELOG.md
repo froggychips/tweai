@@ -25,6 +25,7 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - The post language is read from the `lang` attribute X sets, then from Chrome's local detector; posts already in the target language are no longer sent for auto-translation
 - The service worker is kept alive with a `runtime.getPlatformInfo` call every 20 s while requests run, as Chrome's docs suggest
 - Reset counter resets only the daily limit, the spending history stays. Usage records are deleted after 90 days
+- The ad blocker re-checks only the posts that changed, once per frame; the whole page is checked when it is turned on, on a mode change and on navigation. Switched off, it keeps no observers or timers
 
 ### Fixed
 
@@ -41,10 +42,15 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - Translation cache: after a change of the browser language old translations came back in the previous one, and long posts with the same first 512 characters shared one translation
 - A post in a language close to yours (Ukrainian for a Russian reader) could be skipped as already translated; a Filipino browser got translations into Finnish
 - The health check no longer hangs on an X tab that Chrome has put to sleep
+- Ad blocker: ads are recognised in every X interface language (X's own markup first, then the label in the post header), including the markup of X's new web client. Posts that merely contain the word "Ad" are no longer hidden
+- Ad blocker: a mode change redraws ads already handled, each ad is counted once, and an element X reuses for an ordinary post is shown again
+- Author profile (used by Deep): collected on in-app navigation too, not only when x.com was opened on the profile, and never stored under another person's handle
+- Follower counts were misread outside English ("12,4 тыс." as 124, "1 234" as 1)
 
 ### Tooling
 
 - e2e: the way of a reply (home, status page, DM) on a miniature of X's editor that breaks when its DOM is changed from outside
+- e2e: ad blocker and author profile on in-app navigation; the canary workflow runs on changes to any extension file
 - Dependabot also watches the root `package.json`; jsdom 26 → 29 (clears the `parse5` advisory, dev only)
 
 ## [1.12.0] - 2026-12-08

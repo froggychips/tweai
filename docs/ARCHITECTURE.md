@@ -93,8 +93,8 @@ Onboarding wizard (`#tta-onboarding`) overlays on first run if `onboardingDone` 
 ### Dev tooling
 
 - `dev-logger.js` — floating log overlay; opt-in via `chrome.storage.local.ttaDebugLogs` or unpacked dev build (no `update_url`).
-- `profile-scraper.js` — listens for `history.pushState` to detect profile navigation, scrapes basic data, stores in `chrome.storage.local.profileData`. Header lookups go through `TTASelectors.findProfileHeader` / `findFollowersLink` / `findFollowingLink` / `findProfileAvatar` / `findProfileBio`.
-- `ad-blocker.js` — separate content script entry (after `selectors.js`); reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts found by `TTASelectors.isPromotedPost` / `findPromotedContainers`. "Chill mode" swaps them for cat pictures from `i.pinimg.com`. Debug logging is off (`DEBUG = false`).
+- `profile-scraper.js` — follows the user between profiles through the Navigation API (`currententrychange`; fallback: `popstate` plus a URL check once a second), because a content script cannot see the page's own `history.pushState`. X changes the URL before it redraws the page, so data is stored in `chrome.storage.local.profileData` only once `TTASelectors.isProfileHeaderReady(handle)` confirms whose header it is. Missing fields are requested from the MCP gateway once per visit. Follower counts are parsed with the units `Intl` uses for the page language. Header lookups go through `TTASelectors.findProfileHeader` / `findFollowersLink` / `findFollowingLink` / `findProfileAvatar` / `findProfileBio`.
+- `ad-blocker.js` — separate content script entry (after `selectors.js`); reads `chrome.storage.local.adBlockerEnabled` and removes promoted posts found by `TTASelectors.isPromotedPost` / `findPromotedContainers`. The whole page is checked on enable, mode change and navigation; in between, only the posts that changed, once per frame. Switched off, it keeps no observers, listeners or timers. "Chill mode" swaps them for cat pictures from `i.pinimg.com`. Debug logging is off (`DEBUG = false`).
 
 ### MCP gateway (optional, separate repo folder)
 
