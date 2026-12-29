@@ -44,6 +44,7 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - The health check no longer hangs on an X tab that Chrome has put to sleep
 - Ad blocker: ads are recognised in every X interface language (X's own markup first, then the label in the post header), including the markup of X's new web client. Posts that merely contain the word "Ad" are no longer hidden
 - Ad blocker: a mode change redraws ads already handled, each ad is counted once, and an element X reuses for an ordinary post is shown again
+- Ad blocker: the placeholder and cat modes hide X's own nodes instead of deleting them, which could break X; switching the blocker off gives the post back
 - Author profile (used by Deep): collected on in-app navigation too, not only when x.com was opened on the profile, and never stored under another person's handle
 - Follower counts were misread outside English ("12,4 тыс." as 124, "1 234" as 1)
 
