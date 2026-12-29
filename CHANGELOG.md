@@ -2,6 +2,58 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Draft edits: **Shorter**, **Sharper**, **Another angle** under a finished draft, **↩** brings the previous one back. Each edit is one AI call
+- Options → AI Assistant → **Reply language**: _Same as the tweet_ (default) or _Mine, translated on insert_. With the default, drafts in a language other than yours get a **show translation** link
+- DMs: type a prompt and press Enter for a draft, **Insert** puts it into the message box. The conversation is neither read nor sent
+- Options → Translate tweets → **Translate from**: auto-translate every language except the ticked ones, or only the ticked ones. Nothing ticked = every foreign language, as before
+- Options → My personas → **Persona from my posts**: paste your posts or collect up to 30 from your own X profile tab, edit the list, and the provider you use for replies drafts a persona in your voice. The draft lands in the "Create a persona" form; nothing is saved until you press Add. Other people's profiles are refused
+- Options → Spending limit shows spending for today, 7 and 30 days in tokens and US dollars, with a breakdown by model. Amounts come from the provider's response (Grok, OpenRouter) or are estimated from list prices; you can enter your own price for other models (0 on Gemini's free tier). Local Custom servers cost 0; models without a known price are marked "price unknown"
+- An x.com tab left open while TweAI is updated or turned off shows one "Reload this tab" notice instead of buttons that fail or do nothing
+
+### Changed
+
+- Drafts are written in the tweet's language right away instead of being translated on insert (the old way is _Mine_ in **Reply language**)
+- ✍️ prompt: the reply appears in the draft area and the prompt stays in its field; **AI Reply** uses the prompt too
+- **Tweet** is disabled until there is a draft
+- The model is no longer told to hide that it is an AI; it is only asked for the bare reply text
+- The install prompt no longer says "Read your browsing history": the `tabs`, `webNavigation`, `activeTab` and `alarms` permissions are gone, nothing needed them
+- Explain uses the streaming transport: up to 120 s until the first text, then up to 30 s between chunks
+- The post language is read from the `lang` attribute X sets, then from Chrome's local detector; posts already in the target language are no longer sent for auto-translation
+- The service worker is kept alive with a `runtime.getPlatformInfo` call every 20 s while requests run, as Chrome's docs suggest
+- Reset counter resets only the daily limit, the spending history stays. Usage records are deleted after 90 days
+- The ad blocker re-checks only the posts that changed, once per frame; the whole page is checked when it is turned on, on a mode change and on navigation. Switched off, it keeps no observers or timers
+
+### Fixed
+
+- **Tweet** put the draft, or an error message, into TweAI's own hidden prompt field. It now waits for X's reply box and never writes into "What's happening"; if the box doesn't open, the reply is copied to the clipboard
+- Inserting text crashed X's editor: rich editors now get a paste event instead of `execCommand`
+- The ✍️ prompt was ignored without Deep and sent as untrusted data with it
+- DMs: Enter in the prompt did nothing; without `data-testid`, prompt lines kept nesting into each other
+- Diagnostics: every new post added false `dmComposer` misses to the selector statistics
+- A timed-out AI request is no longer sent again (it could be billed up to three times). The limit is 60 s and covers the response body
+- A finished answer no longer turns into a timeout error when the server keeps the connection open after its last event
+- Gemini: reasoning could be shown instead of the answer; reasoning tokens now count toward usage (also for Grok)
+- Google Translate: quotes and ampersands came back as `&#39;` / `&amp;`; requests now have a 15 s limit
+- Posts that auto-translate skipped or failed on show 🌐, so they can be translated or retried by hand
+- Translation cache: after a change of the browser language old translations came back in the previous one, and long posts with the same first 512 characters shared one translation
+- A post in a language close to yours (Ukrainian for a Russian reader) could be skipped as already translated; a Filipino browser got translations into Finnish
+- The health check no longer hangs on an X tab that Chrome has put to sleep
+- Ad blocker: ads are recognised in every X interface language (X's own markup first, then the label in the post header), including the markup of X's new web client. Posts that merely contain the word "Ad" are no longer hidden
+- Ad blocker: a mode change redraws ads already handled, each ad is counted once, and an element X reuses for an ordinary post is shown again
+- Ad blocker: the placeholder and cat modes hide X's own nodes instead of deleting them, which could break X; switching the blocker off gives the post back
+- Author profile (used by Deep): collected on in-app navigation too, not only when x.com was opened on the profile, and never stored under another person's handle
+- Follower counts were misread outside English ("12,4 тыс." as 124, "1 234" as 1)
+
+### Tooling
+
+- e2e: the way of a reply (home, status page, DM) on a miniature of X's editor that breaks when its DOM is changed from outside
+- e2e: ad blocker and author profile on in-app navigation; the canary workflow runs on changes to any extension file
+- Dependabot also watches the root `package.json`; jsdom 26 → 29 (clears the `parse5` advisory, dev only)
+
 ## [1.12.0] - 2026-12-08
 
 ### Added

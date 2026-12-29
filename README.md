@@ -30,13 +30,15 @@ the same problem.
 
 - ✍️ **AI Reply with personas** — 8 built-in personas (Founder, Engineer, AI Researcher, Casual Tech, Skeptic, Diplomat, Flirt, Troll) plus your own custom personas with arbitrary system prompts. Tone (formal / casual / flirt) defaults to formal and remembers your last choice.
 - ⚡ **Streaming replies & multiple drafts** — the reply appears word by word as the model writes it, with a Stop button; optionally generate 2–3 drafts at once (Options → AI Assistant) and click the one you like to use it.
+- 🗣️ **Persona from my posts** — turns your own posts into a persona that writes like you. Collect them from your X profile or paste them, then edit the draft before saving.
 - 🪪 **Per-account memory** — different default persona depending on which X account is active in the tab.
 - 🤖 **Explain any tweet** — 2–3 bullet summary: gist, tone, context.
-- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, at most 3 requests at a time; tweets already in your language are skipped (language is detected locally by Chrome, no API call); translations are cached locally (last 2000).
+- 🌐 **Auto-translate the timeline** — lazy via IntersectionObserver, at most 3 requests at a time. Pick the languages: all except the ones you read, or only the ones you choose. Tweets already in your language are skipped (X's own `lang` tag, then Chrome's local detection; no API call), and 🌐 under a skipped tweet translates it on demand. Translations are cached locally (last 2000).
 - 🎯 **Deep context** — optionally include the author's recent tweets (their replies in the current thread on a status page) so the reply matches the conversation.
-- 💬 **DM composer** — same prompt + Tweet flow for direct messages.
+- ✂️ **Draft edits** — Shorter, Sharper, Another angle, and ↩ back to the previous draft.
+- 💬 **DM composer** — describe the message, press Enter for a draft, **Insert** puts it into the message box. The conversation is never sent to the AI.
 - 🧠 **AI providers** — OpenAI, Grok (xAI), Google Gemini, DeepSeek, Anthropic Claude, plus any **OpenAI-compatible** endpoint (OpenRouter, local Ollama / LM Studio). Pick a provider per task: translate, explain, reply. The ↻ button next to a model list loads the provider's current models.
-- 💸 **Token budget** — daily soft-limit on input + output tokens (resets at your local midnight); blocks API calls when exceeded.
+- 💸 **Spending under control** — a daily soft limit on input + output tokens (resets at your local midnight) and a cost estimate in dollars for today, 7 and 30 days, by model.
 - 🩺 **Diagnostics** — one-click health check verifies keys of the providers you use, their connectivity, and that X DOM selectors still match on your open x.com tab.
 - 🔑 **BYOK** — your own API keys, stored in Chrome. Nothing transits a server we control.
 - 🌍 **Multilingual** — UI (options and in-page buttons, statuses, persona names) in English/Russian; replies in any of 12 languages or matching the source tweet.
@@ -78,30 +80,27 @@ _Coming soon. The extension is currently in beta — install from source above._
 3. Optionally:
    - In **Who does what**, choose a provider per task (translate / explain / reply).
    - Pick models. Defaults: OpenAI `gpt-6-luna` (translate) and `gpt-6.2-sol` (explain, reply), Grok `grok-4.3`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-flash`, Claude `claude-haiku-5-5`. Click **↻** next to a model list to load the provider's current models (cached locally); a saved model id that isn't listed is kept.
-   - Set a **default persona** and a **default reply language** (or `auto` to match your browser).
+   - Set a **default persona** and a **reply language**: the tweet's own (default), or yours with translation on insert.
    - Switch translation to the **Google Translate API** if you have a key (cheaper for high-volume timeline translation).
 4. Click **Save**.
 
 ## Usage
 
-| Trigger                                  | What it does                                                                                        |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Open `x.com` or `twitter.com`            | Auto-translates each tweet as it scrolls into view (toggleable in options)                          |
-| Click **🤖 Explain** under any tweet     | Renders a 2–3 bullet AI analysis                                                                    |
-| Click **AI Reply** with style + persona  | Generates a draft reply matching the chosen voice                                                   |
-| Toggle **Deep** before AI Reply          | Includes the author's recent tweets as context                                                      |
-| Click **✍️**, type a prompt, press Enter | Sends a custom prompt to the AI for a tailored draft                                                |
-| Click **Tweet**                          | Translates the draft into the source tweet's language, opens the native reply box, inserts the text |
+| Trigger                                  | What it does                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open `x.com` or `twitter.com`            | Auto-translates tweets as they scroll into view (pick the languages or turn it off in options) |
+| Click **🤖 Explain** under any tweet     | Renders a 2–3 bullet AI analysis                                                               |
+| Click **AI Reply** with style + persona  | Generates a draft reply matching the chosen voice                                              |
+| Toggle **Deep** before AI Reply          | Includes the author's recent tweets as context                                                 |
+| Click **✍️**, type a prompt, press Enter | Drafts a reply that follows your prompt (AI Reply uses it too)                                 |
+| Click **Tweet**                          | Opens X's reply box and inserts the draft; you review and post it yourself                     |
 
 ## Permissions, in plain words
 
 | Permission                  | What it's actually for                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`                   | Save your API keys, preferences, custom personas, per-account rules, translation cache. API keys stay on this device (`chrome.storage.local`) unless you opt in to _Sync API keys across my Chrome profiles_; other settings sync through your Google account by default, and Options → **Where settings are stored** keeps them on this device only.                            |
-| `scripting`, `activeTab`    | Inject the in-page UI; the health check reads X's DOM on your open x.com tab.                                                                                                                                                                                                                                                                                                    |
-| `tabs`                      | Find your open x.com tab for the health check; open the options page.                                                                                                                                                                                                                                                                                                            |
-| `webNavigation`             | Detect SPA navigation on x.com so the UI survives client-side routing.                                                                                                                                                                                                                                                                                                           |
-| `alarms`                    | Keep the service worker alive during long AI requests.                                                                                                                                                                                                                                                                                                                           |
+| `scripting`                 | The health check reads X's DOM on your open x.com tab. **Persona from my posts** reads your posts from your own profile tab when you press Collect.                                                                                                                                                                                                                              |
 | `host_permissions`          | `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com`, `x.com`, `twitter.com`.                                                                                                                                                                                                                                                                                       |
 | `optional_host_permissions` | Nothing here is granted at install. `api.deepseek.com` / `api.anthropic.com` — asked when you add a DeepSeek / Claude key. `https://*/*` — only so the Custom provider can ask for **the one origin you type** (e.g. `https://openrouter.ai/*`); TweAI never requests the whole pattern. `127.0.0.1` / `localhost` — MCP gateway and local Custom providers (Ollama, LM Studio). |
 

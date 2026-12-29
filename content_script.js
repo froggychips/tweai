@@ -71,6 +71,16 @@ async function getPrefs() {
   }
 }
 
+// Message to background; a lost connection is an ordinary { ok: false, error }.
+async function ask(msg) {
+  try {
+    return (await chrome.runtime.sendMessage(msg)) || { ok: false };
+  } catch (e) {
+    orphaned(); // then the reload notice explains the error
+    return { ok: false, error: String(e) };
+  }
+}
+
 // Reply generation over a long-lived port: background sends start / delta / done /
 // error / end (protocol — streamReply in background.js). stop() closes the port and
 // background cancels the provider requests. The onError(index, r) handler gets
@@ -307,6 +317,17 @@ const CACHE_MAX = 2000;
 const CACHE_PRUNE_EVERY = 100;
 let cacheWrites = 0;
 
+const CACHE_KEY_TEXT = 512;
+function translationKey(target, text) {
+  const key = CACHE_PREFIX + target + ':' + text.slice(0, CACHE_KEY_TEXT);
+  if (text.length <= CACHE_KEY_TEXT) return key;
+  // Long posts may share an opening: tell them apart by a hash of the rest.
+  let hash = 0;
+  for (let i = CACHE_KEY_TEXT; i < text.length; i++)
+    hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${key}:${text.length}:${hash}`;
+}
+
 const cacheGet = key =>
   new Promise(res =>
     chrome.storage.local.get([key], o => {
@@ -344,6 +365,65 @@ function applyPrefsToBlock(block, prefs) {
 }
 
 // === Block construction ===
+function buildButton(className, text, title = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.textContent = text;
+  b.title = title;
+  return b;
+}
+
+function buildStopButton() {
+  const b = buildButton('tta-stop', t('cs_stop', 'Stop'), t('cs_stop_title', 'Stop generating'));
+  b.dataset.ttaAct = 'stop';
+  b.hidden = true;
+  return b;
+}
+
+// Where a draft appears: variant cards, the text itself (or progress, or an error), its
+// translation, the edits and a status line. createDraft() brings it to life.
+function buildDraftArea() {
+  const area = document.createElement('div');
+  area.className = 'tta-reply-out';
+  const div = className => {
+    const el = document.createElement('div');
+    el.className = className;
+    area.appendChild(el);
+    return el;
+  };
+
+  const variants = div('tta-variants');
+  variants.dataset.ttaVariants = '';
+  variants.hidden = true;
+  const body = div('tta-reply-body');
+  body.dataset.ttaSection = 'suggested-reply';
+  body.dir = 'auto';
+  const translation = div('tta-draft-translation');
+  translation.dir = 'auto';
+  translation.hidden = true;
+
+  const tools = div('tta-draft-tools');
+  tools.hidden = true;
+  for (const [kind, label] of [
+    ['shorter', t('cs_refine_shorter', 'Shorter')],
+    ['sharper', t('cs_refine_sharper', 'Sharper')],
+    ['angle', t('cs_refine_angle', 'Another angle')],
+  ]) {
+    const b = buildButton('tta-copy', label);
+    b.dataset.ttaRefine = kind;
+    tools.appendChild(b);
+  }
+  const undo = buildButton('tta-copy', '↩', t('cs_refine_undo', 'Back to the previous draft'));
+  undo.dataset.ttaUndo = '';
+  const translate = buildButton('plain-link', t('cs_show_translation', 'show translation'));
+  translate.dataset.ttaShowTranslation = '';
+  tools.append(undo, translate);
+
+  div('tta-reply-status').setAttribute('role', 'status');
+  return area;
+}
+
 function buildBlock(auto, replyStyle) {
   const wrap = document.createElement('div');
   wrap.className = 'tta-translation';
@@ -447,41 +527,20 @@ function buildBlock(auto, replyStyle) {
     document.createTextNode(' ' + (tta_i18n('cs_nocensor') || 'no filter')),
   );
 
-  const stopBtn = document.createElement('button');
-  stopBtn.type = 'button';
-  stopBtn.className = 'tta-stop';
-  stopBtn.dataset.ttaAct = 'stop';
-  stopBtn.title = t('cs_stop_title', 'Stop generating');
-  stopBtn.textContent = t('cs_stop', 'Stop');
-  stopBtn.hidden = true;
-
-  replyCtl.append(replyBtn, stopBtn, deepLabel, styleLabel, personaLabel, censorLabel);
+  replyCtl.append(replyBtn, buildStopButton(), deepLabel, styleLabel, personaLabel, censorLabel);
 
   // Reply output
-  const replyOut = document.createElement('div');
-  replyOut.className = 'tta-reply-out';
-
-  const replyBody = document.createElement('div');
-  replyBody.className = 'tta-reply-body';
-  replyBody.dataset.ttaSection = 'suggested-reply';
-
+  const replyOut = buildDraftArea();
   const replyCopyLine = document.createElement('div');
   replyCopyLine.className = 'tta-copyline';
-
-  const tweetBtn = document.createElement('button');
-  tweetBtn.type = 'button';
-  tweetBtn.className = 'tta-copy tta-copy-reply';
-  tweetBtn.title = t('cs_insert_title', 'Insert into reply composer');
-  tweetBtn.textContent = t('cs_tweet', 'Tweet');
-  replyCopyLine.appendChild(tweetBtn);
-
-  // Variant cards (replyVariants > 1): clicking a card puts its text into replyBody.
-  const variantsBox = document.createElement('div');
-  variantsBox.className = 'tta-variants';
-  variantsBox.dataset.ttaVariants = '';
-  variantsBox.hidden = true;
-
-  replyOut.append(variantsBox, replyBody, replyCopyLine);
+  replyCopyLine.appendChild(
+    buildButton(
+      'tta-copy tta-copy-reply',
+      t('cs_tweet', 'Tweet'),
+      t('cs_insert_title', 'Insert into reply composer'),
+    ),
+  );
+  replyOut.appendChild(replyCopyLine);
 
   submenu.append(explainTitle, explainBody, composeLine, replyCtl, replyOut);
   wrap.append(rowTranslate, rowExplain, submenu);
@@ -511,6 +570,7 @@ function buildComposerLine() {
 
   const input = document.createElement('textarea');
   input.className = 'tta-compose-input';
+  input.maxLength = 2000; // MAX_INSTRUCTION in background.js
   input.placeholder = tta_i18n('cs_compose_ph_post') || 'Your prompt for this post…';
 
   composeBtn.addEventListener('click', () => {
@@ -542,64 +602,23 @@ function buildComposerLine() {
     emojiPanel.hidden = !emojiPanel.hidden;
   });
 
-  input.addEventListener('keydown', async ev => {
-    if (ev.key !== 'Enter' || ev.shiftKey) return;
-    ev.preventDefault();
-    const article = input.closest('article');
-    const submenu = input.closest('.tta-submenu');
-    if (!article || !submenu) return;
-    const styleSel = submenu.querySelector('[data-style-select]');
-    const personaSel = submenu.querySelector('[data-persona-select]');
-    const deepContext = !!submenu.querySelector('[data-tta-deep]')?.checked;
-    const userPrompt = input.value.trim();
-    const freshPayload = extractTweetPayload(article) || {
-      type: 'original',
-      text: getTweetText(article),
-    };
-    // If user typed a custom prompt, treat it as a user instruction overlaid on tweet context
-    const context = userPrompt
-      ? 'USER_PROMPT:\n' + userPrompt
-      : deepContext
-        ? await collectDeepContext(article)
-        : '';
-    const payload = {
-      tweetPayload: freshPayload,
-      style: styleSel?.value || 'formal',
-      persona: personaSel?.value || 'default',
-      censorshipOff: !!submenu.querySelector('[data-tta-censor]')?.checked,
-      deepContext,
-      context,
-    };
-    if (!freshPayload.text || input.__ttaStream) return;
-    input.value = tta_i18n('cs_compose_sending') || 'Sending…';
-    // Custom prompt — always a single variant; text is typed into the field as it's generated.
-    let got = false;
-    input.__ttaStream = streamGenerateReply(payload, {
-      variants: 1,
-      onDelta: (_, d) => {
-        input.value = (got ? input.value : '') + d;
-        got = true;
-      },
-      onDone: (_, text) => {
-        if (text) input.value = text;
-      },
-      onError: (_, r) => {
-        input.value = failText('cs_compose_error', 'Generation failed', r);
-      },
-      onEnd: () => {
-        input.__ttaStream = null;
-        if (!got && input.value === (tta_i18n('cs_compose_sending') || 'Sending…'))
-          input.value = '';
-      },
-    });
-  });
-  // Esc during generation stops it.
-  input.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && input.__ttaStream) input.__ttaStream.stop();
-  });
-
   line.append(emojiBtn, emojiPanel, composeBtn, input);
   return line;
+}
+
+// Enter in the prompt field generates, Shift+Enter starts a new line, Esc stops.
+function wirePrompt(input, draft, generate) {
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && draft.stop()) {
+      // Handled: X must not close its dialog on the same key press.
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+    // isComposing: this Enter only confirms a word in an IME (Japanese, Chinese).
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+    ev.preventDefault();
+    if (input.value.trim()) generate();
+  });
 }
 
 // A single shared handler for closing emoji panels across the whole document. Previously
@@ -615,6 +634,54 @@ document.addEventListener(
   },
   true,
 );
+
+// === Post language ===
+
+// ISO 639-1 code from a language tag, or null. X tags posts that have no language
+// (media, links or hashtags only) with three-letter codes: und, zxx, qme, qht, qam, art.
+const LANG_ALIASES = { iw: 'he', in: 'id', fil: 'tl' };
+function langCode(tag) {
+  const primary = String(tag || '')
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  const code = LANG_ALIASES[primary] || primary;
+  return /^[a-z]{2}$/.test(code) ? code : null;
+}
+
+// The language the user reads: "Translate to" or the browser's. A real language, not
+// 'auto': translations are cached per language, and the browser language can change.
+function userLanguage(prefs, uiLang) {
+  const target = prefs?.targetLanguage || 'auto';
+  return langCode(target === 'auto' ? uiLang : target) || target;
+}
+
+// The language X detected for the post (`lang` on the text node), or null if unknown.
+function tweetLang(article) {
+  return langCode(TTASelectors.findTweetAnchor(article).getAttribute('lang'));
+}
+
+// Chrome's local detector, for posts X did not tag. null unless Chrome is confident.
+function detectLangLocal(text) {
+  return new Promise(resolve => {
+    try {
+      chrome.i18n.detectLanguage(text, r =>
+        resolve(r?.isReliable ? langCode(r.languages?.[0]?.language) : null),
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// Whether auto-translate should handle a post in this language. An unknown language
+// goes through: the background still skips posts it finds to be in the target language.
+function wantsAutoTranslate(lang, target, prefs) {
+  if (!lang) return true;
+  if (lang === target) return false;
+  const picked = prefs?.autoTranslateLangs || [];
+  if (!picked.length) return true;
+  return picked.includes(lang) === (prefs.autoTranslateMode === 'only');
+}
 
 // === Translation queue ===
 // IntersectionObserver starts a translation for every post that scrolls into view;
@@ -642,19 +709,26 @@ function withTranslateSlot(fn) {
   });
 }
 
-function requestTranslation(key, text, target) {
+function requestTranslation(key, text, target, lang) {
   if (translateInflight.has(key)) return translateInflight.get(key);
   const p = withTranslateSlot(() =>
-    chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } }),
+    chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target, lang } }),
   ).finally(() => translateInflight.delete(key));
   translateInflight.set(key, p);
   return p;
 }
 
 // === Action handlers ===
-async function runTranslate(block, text, target) {
+// Nothing was translated automatically: leave 🌐 to do it by hand, not a pending "…".
+function offerManualTranslate(block, text = '—') {
+  block.querySelector('[data-tta-act="translate"]').textContent = '🌐';
+  block.querySelector('[data-tta-translation]').textContent = text;
+}
+
+// lang — the post language according to X, if it named one.
+async function runTranslate(block, text, target, { lang = null, manual = false } = {}) {
   const transEl = block.querySelector('[data-tta-translation]');
-  const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
+  const key = translationKey(target, text);
   const cached = await cacheGet(key);
   if (cached) {
     transEl.textContent = cached + ' ' + t('cs_cached', '(cached)');
@@ -662,86 +736,63 @@ async function runTranslate(block, text, target) {
   }
   transEl.textContent = t('cs_translating', 'Translating…');
   try {
-    const r = await requestTranslation(key, text, target);
+    const r = await requestTranslation(key, text, target, lang);
     if (r?.ok && r.skipped) {
-      // Tweet is already in the target language — don't show a translation.
-      transEl.textContent = '';
+      // Already in the target language. A click still deserves an answer.
+      offerManualTranslate(
+        block,
+        manual ? t('cs_same_lang', 'Already in your target language') : undefined,
+      );
     } else if (r?.ok) {
       transEl.textContent = r.text;
-      await cacheSet(key, r.text);
+      cacheSet(key, r.text).catch(() => {}); // a failed cache write must not hide the translation
     } else {
-      transEl.textContent = failText('cs_translation_failed', 'Translation failed', r);
+      offerManualTranslate(block, failText('cs_translation_failed', 'Translation failed', r));
     }
   } catch {
-    transEl.textContent = t('cs_translation_failed', 'Translation failed');
+    offerManualTranslate(
+      block,
+      orphaned() ? undefined : t('cs_translation_failed', 'Translation failed'),
+    );
   }
 }
 
-// Inserting text into the X composer.
-// Strategy: 1) InputEvent path (React/ProseMirror-friendly and not marked deprecated);
-//           2) execCommand('insertText') as a fallback (X still relies on it);
-//           3) direct value/textContent assignment for textarea / simple fields.
-// Returns true if at least one path worked.
+// Rich editors (Draft.js in X's composer, Lexical) own their DOM: text typed in with
+// execCommand crashes Draft.js on the next render and is doubled or lost in Lexical. Both
+// take a paste event and cancel it. Plain fields ignore a synthetic paste — type into those.
 function ttaInsertText(box, text) {
-  if (!box || typeof text !== 'string') return false;
-  try {
-    box.focus();
-  } catch {}
-  // 1. Modern InputEvent — Chrome won't perform a real insert on contenteditable,
-  // but the dispatch itself signals the intent to React and fires 'beforeinput'.
-  try {
-    const ev = new InputEvent('beforeinput', {
-      inputType: 'insertText',
-      data: text,
-      bubbles: true,
-      cancelable: true,
-    });
-    box.dispatchEvent(ev);
-  } catch {}
-  // 2. Legacy execCommand (deprecated, but still works on contenteditable in Chrome).
-  let inserted = false;
-  try {
-    inserted = document.execCommand('insertText', false, text);
-  } catch {}
-  // 3. Direct assignment fallback — textarea/<input>.
-  if (!inserted) {
-    try {
-      if ('value' in box && typeof box.value === 'string') box.value += text;
-      else box.textContent = (box.textContent || '') + text;
-      inserted = true;
-    } catch {}
+  if (!box || typeof text !== 'string' || !text) return false;
+  box.focus();
+  if (box.isContentEditable) {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+    if (!box.dispatchEvent(paste)) return true; // cancelled: the editor inserted the text itself
   }
-  try {
-    box.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  } catch {}
-  return inserted;
+  return document.execCommand('insertText', false, text);
 }
 
-function insertIntoComposer(text, anchor) {
-  const root = anchor?.closest?.('article') || document;
-  const box = TTASelectors.findComposeBox(root) || TTASelectors.findComposeBox(document);
-  if (!box) return false;
-  return ttaInsertText(box, text);
+const REPLY_BOX_POLL_MS = 100;
+const REPLY_BOX_TRIES = 30; // ~3 s
+const REPLY_BOX_SETTLED = 15; // ~1.5 s without a dialog → X left the inline box in charge
+
+// Presses X's reply button and waits for the field it opens; null if none came up.
+async function openReplyBox(article) {
+  const find = TTASelectors.replyBoxLookup(article);
+  const open = find(); // the post is already shown above X's reply box
+  if (open) return open;
+  TTASelectors.findReplyButton(article)?.click();
+  for (let i = 1; i <= REPLY_BOX_TRIES; i++) {
+    await new Promise(r => setTimeout(r, REPLY_BOX_POLL_MS));
+    const box = find({ settled: i >= REPLY_BOX_SETTLED, last: i === REPLY_BOX_TRIES });
+    if (box) return box;
+  }
+  return null;
 }
 
-function quickInsert(article, text, tries = 8, delay = 120) {
-  let n = 0;
-  const tick = () => {
-    const box =
-      article.querySelector('div[role="textbox"], textarea') ||
-      document.querySelector('div[role="textbox"], textarea');
-    if (box) {
-      ttaInsertText(box, text);
-      return;
-    }
-    if (++n < tries) setTimeout(tick, delay);
-  };
-  setTimeout(tick, delay);
-}
-
-// N reply variant cards; each is filled by its own stream. Clicking a finished
-// card selects it and puts its text into the draft that the Tweet button uses.
-function buildVariantCards(box, n, draft) {
+// N reply variant cards; each is filled by its own stream. Clicking a finished card
+// calls pick(text), which makes it the draft (or returns false if it can't right now).
+function buildVariantCards(box, n, pick) {
   const hint = document.createElement('div');
   hint.className = 'tta-variants-hint';
   hint.textContent = t('cs_pick_variant', 'Pick a draft:');
@@ -759,10 +810,9 @@ function buildVariantCards(box, n, draft) {
     let state = 'pending'; // pending → ready | failed
     el.addEventListener('click', ev => {
       ev.preventDefault();
-      if (state !== 'ready' || !text) return;
+      if (state !== 'ready' || !text || !pick(text)) return;
       for (const c of box.querySelectorAll('.tta-variant')) c.classList.remove('selected');
       el.classList.add('selected');
-      draft.textContent = text;
     });
     cards.push({
       append(d) {
@@ -788,6 +838,263 @@ function buildVariantCards(box, n, draft) {
   return cards;
 }
 
+// === Reply draft ===
+// Runs one draft area: generating, edits, "↩", inserting. The draft lives in this closure
+// and is never read back from the page: the same element also shows "Generating…" and
+// errors, and those must not end up in X's composer.
+//   insertBtn    enabled only while there is a draft
+//   stopBtn      visible while generating; startBtn (optional) is disabled meanwhile
+//   insert       async (text, payload, say) → { ok, text }: puts the draft into X's field.
+//                `text` is what had to go there; say() shows a line of progress
+//   translateTo  payload → language to offer "show translation" in, or null
+function createDraft(area, { insertBtn, stopBtn, startBtn, insert, translateTo = () => null }) {
+  const body = qs('[data-tta-section="suggested-reply"]', area);
+  const variantsBox = qs('[data-tta-variants]', area);
+  const translation = qs('.tta-draft-translation', area);
+  const tools = qs('.tta-draft-tools', area);
+  const undoBtn = qs('[data-tta-undo]', tools);
+  const translateBtn = qs('[data-tta-show-translation]', tools);
+  const status = qs('.tta-reply-status', area);
+
+  let draft = ''; // '' — there is none
+  let earlier = []; // drafts the current one was edited from
+  let payload = null; // what the draft was generated from; edits send it again
+  let run = null; // the generation in progress
+  let inserting = false;
+
+  const refresh = () => {
+    insertBtn.disabled = !draft || inserting;
+    stopBtn.hidden = !run;
+    if (startBtn) startBtn.disabled = Boolean(run);
+    tools.hidden = !draft && !run?.edit;
+    for (const b of tools.children) b.disabled = Boolean(run);
+    undoBtn.hidden = !earlier.length;
+    translateBtn.hidden = !translation.hidden || !payload || !translateTo(payload);
+  };
+  const setDraft = text => {
+    draft = text;
+    body.textContent = text;
+    status.textContent = '';
+    translation.hidden = true;
+    refresh();
+  };
+  const pick = text => {
+    if (run?.edit) return false;
+    earlier = [];
+    setDraft(text);
+    return true;
+  };
+
+  // `request` builds the payload and may take a while (author context), so the area is
+  // locked before it is called. An edit that brings nothing puts the previous draft back.
+  async function generate(request, { variants, edit = false } = {}) {
+    if (run) return;
+    const previous = edit ? draft : '';
+    const current = { edit, stopped: false, stream: null };
+    run = current;
+    if (!edit) {
+      earlier = [];
+      variantsBox.replaceChildren();
+      variantsBox.hidden = true;
+    }
+    setDraft('');
+    body.textContent = t('cs_generating', 'Generating…');
+
+    let cards = null;
+    let text = '';
+    let failure = '';
+    const finish = () => {
+      if (run !== current) return;
+      run = null;
+      if (cards) {
+        cards.forEach(c => c.finish());
+        refresh();
+        if (failure) status.textContent = failure;
+        return;
+      }
+      if (!failure && text.trim()) {
+        if (edit) earlier.push(previous);
+        return setDraft(text);
+      }
+      if (!failure && !current.stopped)
+        failure = failText('cs_reply_failed', 'Reply failed', {
+          error: t('cs_empty_reply', 'the model returned an empty reply'),
+        });
+      setDraft(previous);
+      (edit ? status : body).textContent = failure;
+    };
+    current.stop = () => {
+      current.stopped = true;
+      if (current.stream) current.stream.stop();
+      else finish();
+    };
+
+    try {
+      const built = await request();
+      if (run !== current) return; // stopped while the context was being collected
+      payload = built;
+    } catch (e) {
+      failure = failText('cs_reply_failed', 'Reply failed', { error: e });
+      return finish();
+    }
+    current.stream = streamGenerateReply(payload, {
+      variants,
+      onStart: n => {
+        if (n < 2) return;
+        cards = buildVariantCards(variantsBox, n, pick);
+        body.textContent = '';
+      },
+      onDelta: (i, d) => {
+        if (cards) return cards[i]?.append(d);
+        text += d;
+        body.textContent = text;
+      },
+      onDone: (i, full) => {
+        if (cards) return cards[i]?.finish(full);
+        if (full) text = full;
+      },
+      onError: (i, r) => {
+        const msg = failText('cs_reply_failed', 'Reply failed', r);
+        if (cards && i != null) return cards[i]?.fail(msg);
+        failure = msg;
+      },
+      onEnd: finish,
+    });
+  }
+
+  function stop() {
+    if (!run) return false;
+    run.stop();
+    return true;
+  }
+
+  // Our buttons sit inside X's post, where a click may open the post.
+  const onClick = (el, fn) =>
+    el.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      fn();
+    });
+
+  onClick(stopBtn, stop);
+  onClick(undoBtn, () => setDraft(earlier.pop()));
+  for (const b of qsa('[data-tta-refine]', tools)) {
+    onClick(b, () => {
+      const refine = { kind: b.dataset.ttaRefine, draft };
+      generate(() => ({ ...payload, refine }), { variants: 1, edit: true });
+    });
+  }
+  onClick(translateBtn, async () => {
+    const shown = draft;
+    status.textContent = '';
+    translation.textContent = t('cs_translating', 'Translating…');
+    translation.hidden = false;
+    refresh();
+    const r = await ask({
+      type: 'TTA_TRANSLATE_TWEET',
+      payload: { text: shown, target: translateTo(payload), lang: payload.tweetLang },
+    });
+    if (draft !== shown) return;
+    if (r.ok) translation.textContent = r.text;
+    else {
+      translation.hidden = true;
+      status.textContent = failText('cs_translation_failed', 'Translation failed', r);
+      refresh();
+    }
+  });
+  onClick(insertBtn, async () => {
+    if (!draft || inserting) return;
+    inserting = true;
+    refresh();
+    const say = text => {
+      status.textContent = text;
+    };
+    say('');
+    const r = await insert(draft, payload, say);
+    if (!r.ok) {
+      try {
+        await navigator.clipboard.writeText(r.text);
+        say(t('cs_insert_copied', "Couldn't put the text into X's field. It's copied: paste it."));
+      } catch {
+        // With replyLanguage 'mine' the text to insert is not the draft itself — show it.
+        if (r.text !== draft) {
+          translation.textContent = r.text;
+          translation.hidden = false;
+        }
+        say(t('cs_insert_failed', "Couldn't put the text into X's field. Copy it from above."));
+      }
+    }
+    inserting = false;
+    refresh();
+  });
+
+  refresh();
+  return { generate, stop };
+}
+
+// AI Reply, the ✍️ prompt and the Tweet button of one post.
+function wireReply(article, submenu, txt) {
+  const q = sel => submenu.querySelector(sel);
+  const input = q('.tta-compose-input');
+  let userLang = 'en';
+
+  const request = async () => {
+    const instruction = input.value.trim();
+    // A prompt left in the closed field counts too, so show what the reply is based on.
+    if (instruction) input.classList.add('show');
+    const deepContext = q('[data-tta-deep]').checked;
+    const payload = {
+      // Extracted at click time — thread context may have loaded since attach.
+      tweetPayload: extractTweetPayload(article) || { type: 'original', text: txt },
+      tweetLang: tweetLang(article),
+      style: q('[data-style-select]').value || 'formal',
+      persona: q('[data-persona-select]').value || 'default',
+      censorshipOff: q('[data-tta-censor]').checked,
+      deepContext,
+      instruction,
+    };
+    const [{ prefs, uiLang }, context] = await Promise.all([
+      getPrefs(),
+      deepContext ? collectDeepContext(article) : '',
+    ]);
+    userLang = userLanguage(prefs, uiLang);
+    const replyLanguage = prefs?.replyLanguage === 'mine' ? 'mine' : 'tweet';
+    return { ...payload, context, replyLanguage };
+  };
+
+  // replyLanguage 'mine': the draft is in the user's language, the post gets a translation.
+  async function toTweetLanguage(text, lang) {
+    let target = lang;
+    if (!target) {
+      const r = await ask({ type: 'TTA_DETECT_LANGUAGE', payload: { text: txt } });
+      if (!r.ok) return r;
+      target = r.iso;
+    }
+    if (!target || target === 'und' || target === userLang) return { ok: true, text };
+    return ask({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target, lang: userLang } });
+  }
+
+  const draft = createDraft(q('.tta-reply-out'), {
+    insertBtn: q('.tta-copy-reply'),
+    stopBtn: q('[data-tta-act="stop"]'),
+    startBtn: q('[data-tta-act="reply"]'),
+    // The draft is in the tweet's language: offer a translation if the user may not read it.
+    translateTo: p => (p.replyLanguage === 'tweet' && p.tweetLang !== userLang ? userLang : null),
+    insert: async (text, payload, say) => {
+      if (payload.replyLanguage === 'mine') {
+        say(t('cs_translating', 'Translating…'));
+        const r = await toTweetLanguage(text, payload.tweetLang);
+        if (r.ok && r.text) text = r.text;
+        say(r.ok ? '' : failText('cs_translation_failed', 'Translation failed', r));
+      }
+      return { ok: ttaInsertText(await openReplyBox(article), text), text };
+    },
+  });
+  q('[data-tta-act="reply"]').addEventListener('click', () => draft.generate(request));
+  // A prompt sent with Enter always gives a single draft.
+  wirePrompt(input, draft, () => draft.generate(request, { variants: 1 }));
+}
+
 async function attachToTweet(article) {
   if (!once(article, '__ttaAttached')) return;
   const tweetPayload = extractTweetPayload(article);
@@ -797,9 +1104,11 @@ async function attachToTweet(article) {
     delete article.__ttaAttached;
     return;
   }
-  const { prefs } = await getPrefs();
-  const auto = !!prefs?.autoTranslateTweets;
-  const defaultIso = prefs?.targetLanguage || 'auto';
+  const { prefs, uiLang } = await getPrefs();
+  if (orphaned()) return;
+  const target = userLanguage(prefs, uiLang);
+  const lang = tweetLang(article);
+  const auto = !!prefs?.autoTranslateTweets && wantsAutoTranslate(lang, target, prefs);
 
   const block = buildBlock(auto, prefs?.replyStyle);
   applyPrefsToBlock(block, prefs || {});
@@ -813,27 +1122,29 @@ async function attachToTweet(article) {
     fillPersonaSelect(personaSelect, personas, resolveActivePersona(prefs)),
   );
 
-  // Hide the AI Reply controls for pure reposts — author said nothing
-  if (!tweetPayload) {
-    submenu.querySelector('[data-tta-act="reply"]')?.closest('.tta-reply-ctl')?.remove();
-    submenu.querySelector('.tta-reply-out')?.remove();
+  // No reply controls for pure reposts — author said nothing
+  if (tweetPayload) wireReply(article, submenu, txt);
+  else {
+    for (const el of qsa('.tta-compose-line, .tta-reply-ctl, .tta-reply-out', submenu)) el.remove();
   }
 
+  translateBtn.addEventListener('click', () =>
+    runTranslate(block, txt, target, { lang, manual: true }),
+  );
   if (auto) {
     const io = new IntersectionObserver(
-      entries => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            runTranslate(block, txt, defaultIso);
-            io.disconnect();
-          }
-        }
+      async entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        io.disconnect();
+        if (orphaned()) return offerManualTranslate(block);
+        // X did not name the language: ask Chrome before paying for a translation.
+        if (!lang && !wantsAutoTranslate(await detectLangLocal(txt), target, prefs))
+          return offerManualTranslate(block);
+        runTranslate(block, txt, target, { lang });
       },
       { threshold: 0.1 },
     );
     io.observe(block);
-  } else {
-    translateBtn?.addEventListener('click', () => runTranslate(block, txt, defaultIso));
   }
 
   // Explain
@@ -848,137 +1159,56 @@ async function attachToTweet(article) {
       explainEl.textContent = t('cs_analyze_failed', 'Analyze failed');
     }
   });
-
-  // AI Reply
-  submenu.querySelector('[data-tta-act="reply"]')?.addEventListener('click', async () => {
-    const styleSel = submenu.querySelector('[data-style-select]');
-    const personaSel = submenu.querySelector('[data-persona-select]');
-    const censorshipOff = !!submenu.querySelector('[data-tta-censor]')?.checked;
-    const deepContext = !!submenu.querySelector('[data-tta-deep]')?.checked;
-    const context = deepContext ? await collectDeepContext(article) : '';
-    // Re-extract payload at click time — thread context may have loaded since attach
-    const freshPayload = extractTweetPayload(article) || { type: 'original', text: txt };
-    const out = submenu.querySelector('[data-tta-section="suggested-reply"]');
-    const replyBtn = submenu.querySelector('[data-tta-act="reply"]');
-    const stopBtn = submenu.querySelector('[data-tta-act="stop"]');
-    const variantsBox = submenu.querySelector('[data-tta-variants]');
-    out.textContent = t('cs_generating', 'Generating…');
-    variantsBox.replaceChildren();
-    variantsBox.hidden = true;
-    replyBtn.disabled = true;
-    stopBtn.hidden = false;
-    let cards = null;
-    let got = false;
-    let failed = false;
-    const stream = streamGenerateReply(
-      {
-        tweetPayload: freshPayload,
-        style: styleSel?.value || 'formal',
-        persona: personaSel?.value || 'default',
-        censorshipOff,
-        deepContext,
-        context,
-      },
-      {
-        onStart: n => {
-          if (n > 1) {
-            cards = buildVariantCards(variantsBox, n, out);
-            out.textContent = '';
-          }
-        },
-        onDelta: (i, d) => {
-          if (cards) return cards[i]?.append(d);
-          out.textContent = (got ? out.textContent : '') + d;
-          got = true;
-        },
-        onDone: (i, text) => {
-          if (cards) return cards[i]?.finish(text);
-          if (text) out.textContent = text;
-        },
-        onError: (i, r) => {
-          const msg = failText('cs_reply_failed', 'Reply failed', r);
-          if (cards && i != null) return cards[i]?.fail(msg);
-          failed = true;
-          out.textContent = msg;
-        },
-        onEnd: () => {
-          replyBtn.disabled = false;
-          stopBtn.hidden = true;
-          stopBtn.onclick = null;
-          // Stopped before the first chunk — don't leave "Generating…" in the draft.
-          if (!cards && !got && !failed) out.textContent = '';
-          cards?.forEach(c => c.finish());
-        },
-      },
-    );
-    stopBtn.onclick = () => stream.stop();
-  });
-
-  // Tweet button: translate to source lang -> open native reply -> insert
-  block.querySelector('.tta-copy-reply').addEventListener('click', async ev => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    const custom = block.querySelector('.tta-compose-input');
-    let replyText = (custom?.value || '').trim();
-    if (!replyText) {
-      replyText = (
-        block.querySelector('[data-tta-section="suggested-reply"]')?.textContent || ''
-      ).trim();
-    }
-    if (!replyText) return;
-
-    let iso = 'und';
-    try {
-      const det = await chrome.runtime.sendMessage({
-        type: 'TTA_DETECT_LANGUAGE',
-        payload: { text: txt },
-      });
-      if (det?.ok && det.iso) iso = det.iso;
-    } catch {}
-
-    let finalText = replyText;
-    if (iso !== 'und') {
-      try {
-        const tr = await chrome.runtime.sendMessage({
-          type: 'TTA_TRANSLATE_TWEET',
-          payload: { text: replyText, target: iso },
-        });
-        if (tr?.ok && tr.text) finalText = tr.text;
-      } catch {}
-    }
-
-    article.querySelector('[data-testid="reply"]')?.click();
-    if (!insertIntoComposer(finalText, article)) quickInsert(article, finalText);
-  });
 }
 
 // === DM support ===
+// The prompt line above the message box: Enter drafts a message, Insert puts the draft into
+// the box. The conversation is neither read nor sent anywhere — only the prompt is.
 function attachToDmComposer(area) {
   if (!once(area, '__ttaDM')) return;
   const parent = area.parentElement;
-  if (!parent) return;
+  if (!parent || parent.querySelector('.tta-compose-line')) return;
 
-  if (!parent.querySelector('.tta-compose-line')) {
-    const line = buildComposerLine();
-    line.querySelector('.tta-compose-input').placeholder =
-      tta_i18n('cs_compose_ph_dm') || 'Your prompt for this DM…';
-    parent.insertBefore(line, area);
-  }
-  if (!parent.querySelector('.tta-dm-reply')) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tta-dm-reply';
-    b.textContent = t('cs_insert_dm', 'Insert');
-    b.title = t('cs_insert_dm_title', 'Insert into the message box');
-    b.style.marginLeft = '6px';
-    b.addEventListener('click', () => {
-      const custom = parent.querySelector('.tta-compose-input');
-      const txt = (custom?.value || '').trim();
-      if (!txt) return;
-      ttaInsertText(area, txt);
-    });
-    parent.appendChild(b);
-  }
+  const line = buildComposerLine();
+  const input = line.querySelector('.tta-compose-input');
+  input.placeholder = tta_i18n('cs_compose_ph_dm') || 'Your prompt for this DM…';
+  const stopBtn = buildStopButton();
+  const draftArea = buildDraftArea();
+  line.append(stopBtn, draftArea);
+  parent.insertBefore(line, area);
+
+  const insertBtn = buildButton(
+    'tta-copy tta-dm-reply',
+    t('cs_insert_dm', 'Insert'),
+    t('cs_insert_dm_title', 'Insert into the message box'),
+  );
+  insertBtn.style.marginLeft = '6px';
+  parent.appendChild(insertBtn);
+
+  const draft = createDraft(draftArea, {
+    insertBtn,
+    stopBtn,
+    insert: async text => {
+      // X may have replaced the box since the line was attached.
+      const box = area.isConnected ? area : TTASelectors.findDmComposers(parent)[0];
+      return { ok: ttaInsertText(box, text), text };
+    },
+  });
+  wirePrompt(input, draft, () =>
+    draft.generate(
+      async () => {
+        const instruction = input.value.trim();
+        const { prefs } = await getPrefs();
+        return {
+          tweetPayload: { type: 'dm' },
+          instruction,
+          style: prefs?.replyStyle || 'formal',
+          persona: resolveActivePersona(prefs),
+        };
+      },
+      { variants: 1 },
+    ),
+  );
 }
 
 // === Settings popup hook ===
@@ -1016,6 +1246,65 @@ function cleanupXLabels(root) {
   }
 }
 
+// === Extension gone from under an open tab ===
+// After an update, a reload or a removal of the extension this script keeps running on
+// the page, but every chrome.* call fails ("Extension context invalidated") and only a
+// page reload helps. Say so instead of letting each button fail on its own.
+// Tweet and Insert are left out: a finished draft goes into X's field without the extension.
+const OWN_CONTROLS =
+  ':is(.tta-translation, .tta-compose-line) :is(button:not(.tta-copy-reply), select, input, textarea, label, [data-tta-act])';
+let pageObserver = null;
+let reloadNotice = null;
+let reloadNoticeShown = false;
+
+// True once the extension is gone. The first call also stops the page observer and
+// shows the notice.
+function orphaned() {
+  try {
+    if (chrome.runtime?.id) return false;
+  } catch {}
+  pageObserver?.disconnect();
+  if (!reloadNoticeShown) showReloadNotice();
+  return true;
+}
+
+function showReloadNotice() {
+  reloadNoticeShown = true;
+  if (!reloadNotice.isConnected) document.body.append(reloadNotice);
+}
+
+// Built on startup: chrome.i18n is gone by the time the notice is needed.
+function buildReloadNotice() {
+  const box = document.createElement('div');
+  box.className = 'tta-reload-notice';
+  box.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = t('cs_reload_notice', 'TweAI was updated or turned off. Reload this tab.');
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'tta-reload-btn';
+  reload.textContent = t('cs_reload', 'Reload');
+  reload.addEventListener('click', () => location.reload());
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'tta-reload-close';
+  close.setAttribute('aria-label', t('btn_close', 'Close'));
+  close.textContent = '×';
+  close.addEventListener('click', () => box.remove());
+  box.append(text, reload, close);
+  return box;
+}
+
+// In an orphaned tab a click or Enter on our controls brings the notice back instead of
+// failing. Plain typing goes through, so a half-written prompt can still be copied out.
+function onOwnControl(e) {
+  if (!e.target.closest?.(OWN_CONTROLS) || !orphaned()) return;
+  if (e.type === 'keydown' && (e.key !== 'Enter' || e.shiftKey)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  showReloadNotice();
+}
+
 // === Observer + scheduler ===
 // Previously every mutation (200 ms debounce) triggered a full pass over the document:
 // all <article> and all <span> elements. On a long feed that's thousands of nodes per
@@ -1034,8 +1323,12 @@ function scheduleScan(roots) {
   scanTimer = setTimeout(flushScan, SCAN_DEBOUNCE_MS);
 }
 
+// Our own prompt field comes with every post and says nothing about messages.
+const X_TEXT_FIELD = 'textarea:not(.tta-compose-input), [role="textbox"]';
+
 function flushScan() {
   scanTimer = null;
+  if (orphaned()) return;
   const roots = [...pendingRoots].filter(r => r.isConnected);
   pendingRoots.clear();
   if (fullScanPending || roots.length > MAX_INCREMENTAL_ROOTS) {
@@ -1050,11 +1343,7 @@ function flushScan() {
     const own = root.closest?.('article');
     if (own) articles.add(own);
     for (const a of root.querySelectorAll('article')) articles.add(a);
-    if (
-      !maybeDm &&
-      (root.matches?.('textarea, [role="textbox"]') ||
-        root.querySelector('textarea, [role="textbox"]'))
-    )
+    if (!maybeDm && (root.matches?.(X_TEXT_FIELD) || root.querySelector(X_TEXT_FIELD)))
       maybeDm = true;
     wireSettings(root);
     cleanupXLabels(root);
@@ -1084,9 +1373,12 @@ function onMutations(records) {
 }
 
 function boot() {
+  reloadNotice = buildReloadNotice();
+  for (const type of ['click', 'keydown', 'change'])
+    document.addEventListener(type, onOwnControl, true);
   scan();
-  const mo = new MutationObserver(onMutations);
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  pageObserver = new MutationObserver(onMutations);
+  pageObserver.observe(document.documentElement, { childList: true, subtree: true });
   const fullScan = () => scheduleScan();
   addEventListener('popstate', fullScan);
   document.addEventListener('visibilitychange', fullScan);

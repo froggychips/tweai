@@ -37,12 +37,22 @@
   "card_translate_sub": { "message": "Автоматически в ленте" },
   "label_translate_to": { "message": "Переводить на" },
   "lang_auto": { "message": "Как в браузере (авто)" },
+  "label_translate_from": { "message": "С каких языков" },
+  "translate_from_except": { "message": "Со всех, кроме отмеченных" },
+  "translate_from_only": { "message": "Только с отмеченных" },
+  "translate_from_except_hint": { "message": "Отметьте языки, которые читаете сами: посты на них останутся как есть. Кнопка 🌐 под постом переведёт его по запросу." },
+  "translate_from_only_hint": { "message": "Посты на других языках останутся как есть. Кнопка 🌐 под постом переведёт его по запросу." },
+  "translate_from_only_empty": { "message": "Пока не отмечен ни один язык, поэтому переводятся все посты. Отметьте нужные." },
 
   "card_ai_title": { "message": "AI-помощник" },
   "card_ai_sub": { "message": "Ответы и объяснения твитов" },
   "label_persona": { "message": "Персона" },
   "label_reply_variants": { "message": "Вариантов ответа за раз" },
   "reply_variants_hint": { "message": "Больше одного — выбираете лучший. Каждый вариант — отдельный вызов ИИ и расходует дневной лимит." },
+  "label_reply_language": { "message": "Язык ответа" },
+  "reply_language_tweet": { "message": "Как у твита" },
+  "reply_language_mine": { "message": "Мой, перевод при вставке" },
+  "reply_language_hint": { "message": "«Мой» — язык, на который вы переводите твиты: черновик читаете вы, а в X уходит перевод на язык твита." },
 
   "card_ad_title": { "message": "Блокировать рекламу" },
   "card_ad_sub": { "message": "Убирать Promoted-посты" },
@@ -88,6 +98,31 @@
   "label_style_prompt": { "message": "Описание стиля" },
   "ph_persona_prompt": { "message": "Пиши как…" },
   "btn_add": { "message": "Добавить" },
+  "btn_voice_persona": { "message": "+ Персона по моим постам" },
+  "voice_hint": { "message": "Вставьте свои посты, разделяя их пустой строкой. Или откройте свой профиль в X (подойдёт и вкладка «Ответы») и нажмите «Собрать»: TweAI покажет эту вкладку, прокрутит её за 15 секунд или быстрее и вернётся сюда. Список можно править. Отправляется только текст из этого поля, только по кнопке «Создать персону» и только тому ИИ, который пишет вам ответы." },
+  "label_voice_posts": { "message": "Мои посты" },
+  "ph_voice_posts": { "message": "Мои посты, между ними пустая строка…" },
+  "btn_voice_collect": { "message": "Собрать из моей вкладки X" },
+  "btn_voice_build": { "message": "Создать персону" },
+  "voice_count": {
+    "message": "Постов: $COUNT$ (нужно не меньше 5, берутся первые 40)",
+    "placeholders": {
+      "count": { "content": "$1", "example": "24" }
+    }
+  },
+  "voice_persona_name": { "message": "Мой голос" },
+  "msg_voice_collecting": { "message": "Собираю посты из вкладки X…" },
+  "msg_voice_open_profile": {
+    "message": "Откройте в X свой профиль ($PAGE$) и нажмите «Собрать» ещё раз. Собрать можно только свои посты.",
+    "placeholders": {
+      "page": { "content": "$1", "example": "x.com/yourhandle" }
+    }
+  },
+  "msg_voice_no_posts": { "message": "В вашем профиле не нашлось постов. Вставьте их сюда вручную." },
+  "msg_voice_building": { "message": "Создаю персону, это может занять до минуты…" },
+  "msg_voice_too_few": { "message": "Нужно не меньше 5 постов, иначе ваш голос не уловить." },
+  "msg_voice_ready": { "message": "Черновик в форме выше: поправьте его и нажмите «Добавить»." },
+  "msg_voice_failed": { "message": "Не получилось: " },
   "section_account_rules_hint": { "message": "Разные аккаунты X — разные персоны. Если правило не задано, используется выбранная персона по умолчанию." },
   "btn_add_account_rule": { "message": "+ Добавить правило для аккаунта" },
   "label_handle": { "message": "Handle (с @)" },
@@ -97,6 +132,53 @@
   "label_daily_tokens": { "message": "Токенов в день" },
   "budget_unlimited_hint": { "message": "(0 = без лимита)" },
   "btn_reset_counter": { "message": "↺ Сбросить счётчик" },
+  "usage_limit_used": {
+    "message": "В счёт сегодняшнего лимита: $USED$ из $LIMIT$ токенов.",
+    "placeholders": {
+      "used": { "content": "$1", "example": "12,300" },
+      "limit": { "content": "$2", "example": "50,000" }
+    }
+  },
+  "usage_no_limit": { "message": "Дневной лимит не задан." },
+  "usage_unavailable": { "message": "Данные о расходах недоступны." },
+  "usage_spending": { "message": "Расходы" },
+  "usage_calls": { "message": "Запросы" },
+  "usage_tokens": { "message": "Токены" },
+  "usage_cost": { "message": "Стоимость (оценка)" },
+  "usage_today": { "message": "Сегодня" },
+  "usage_7_days": { "message": "7 дней" },
+  "usage_30_days": { "message": "30 дней" },
+  "usage_by_model": { "message": "По моделям за 30 дней" },
+  "usage_model": { "message": "Модель" },
+  "usage_tokens_in_out": { "message": "Токены: вход / выход" },
+  "usage_price": { "message": "USD за 1 млн токенов: вход / выход" },
+  "usage_price_in_aria": {
+    "message": "$MODEL$: USD за 1 млн входных токенов",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_out_aria": {
+    "message": "$MODEL$: USD за 1 млн выходных токенов",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_unknown": { "message": "цена неизвестна" },
+  "usage_cost_partial": {
+    "message": "$COST$ + $TOKENS$ токенов по неизвестной цене",
+    "placeholders": {
+      "cost": { "content": "$1", "example": "$0.12" },
+      "tokens": { "content": "$2", "example": "3,000" }
+    }
+  },
+  "usage_no_breakdown": { "message": "Старые данные без разбивки по моделям" },
+  "usage_note": {
+    "message": "Оценка: токены × цены провайдеров на $DATE$, без скидок за кэш. Grok и OpenRouter сообщают точную сумму. Если у вас другая цена (0 на бесплатном тарифе Gemini), впишите её в таблицу и нажмите «Сохранить».",
+    "placeholders": {
+      "date": { "content": "$1", "example": "12/29/2026" }
+    }
+  },
 
   "section_dev_title": { "message": "🛠 Для разработчиков" },
   "section_mcp_title": { "message": "⚡ MCP Gateway" },
@@ -147,8 +229,6 @@
   "cs_compose_title": { "message": "Написать промт" },
   "cs_compose_ph_post": { "message": "Ваш промт к посту…" },
   "cs_compose_ph_dm": { "message": "Ваш промт к сообщению…" },
-  "cs_compose_sending": { "message": "Отправка…" },
-  "cs_compose_error": { "message": "Ошибка генерации" },
   "cs_nocensor": { "message": "без цензуры" },
   "cs_translate_title": { "message": "Перевести" },
   "cs_explain": { "message": "🤖 Объяснить" },
@@ -163,18 +243,29 @@
   "cs_tweet": { "message": "Твитнуть" },
   "cs_insert_dm": { "message": "Вставить" },
   "cs_insert_dm_title": { "message": "Вставить в поле сообщения" },
+  "cs_insert_copied": { "message": "Не удалось вставить текст в поле X. Он скопирован — вставьте его сами." },
+  "cs_insert_failed": { "message": "Не удалось вставить текст в поле X. Он выше — скопируйте его сами." },
   "cs_cached": { "message": "(из кэша)" },
   "cs_translating": { "message": "Перевожу…" },
   "cs_translation_failed": { "message": "Не удалось перевести" },
+  "cs_same_lang": { "message": "Уже на языке перевода" },
   "cs_analyzing": { "message": "Анализирую…" },
   "cs_analyze_failed": { "message": "Не удалось проанализировать" },
   "cs_generating": { "message": "Генерирую…" },
   "cs_reply_failed": { "message": "Не удалось сгенерировать ответ" },
+  "cs_empty_reply": { "message": "модель вернула пустой ответ" },
   "cs_stop": { "message": "Стоп" },
   "cs_stop_title": { "message": "Остановить генерацию" },
   "cs_pick_variant": { "message": "Выберите вариант:" },
   "cs_variant_title": { "message": "Взять этот вариант" },
+  "cs_refine_shorter": { "message": "Короче" },
+  "cs_refine_sharper": { "message": "Острее" },
+  "cs_refine_angle": { "message": "Другой заход" },
+  "cs_refine_undo": { "message": "Вернуть предыдущий вариант" },
+  "cs_show_translation": { "message": "показать перевод" },
   "cs_stream_lost": { "message": "Связь с расширением потеряна" },
+  "cs_reload_notice": { "message": "TweAI обновилось или отключено. Перезагрузите вкладку." },
+  "cs_reload": { "message": "Перезагрузить" },
   "persona_default_label": { "message": "По умолчанию" },
   "persona_tech_founder_label": { "message": "Фаундер" },
   "persona_engineer_label": { "message": "Инженер" },

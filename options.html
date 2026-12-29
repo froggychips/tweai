@@ -91,6 +91,36 @@
         min-width: 140px;
       }
 
+      /* ── auto-translate languages ─── */
+      #translate-extra select {
+        min-width: 0; /* long mode names must not push the select out of a narrow card */
+      }
+      .lang-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .lang-chips .lang-chip {
+        gap: 5px;
+        align-items: center;
+        padding: 3px 10px 3px 7px;
+        border: 1px solid #374151;
+        border-radius: 99px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .lang-chips .lang-chip:has(input:checked) {
+        border-color: #2563eb;
+        background: #2563eb33;
+      }
+      .lang-chips .lang-chip > span {
+        min-width: 0;
+        padding: 0;
+      }
+      .lang-chips .lang-chip input {
+        margin: 0;
+      }
+
       /* ── big toggle ─── */
       .big-toggle {
         width: 52px;
@@ -914,6 +944,27 @@
                 <option value="uk">Українська</option>
               </select>
             </label>
+            <label>
+              <span data-i18n="label_translate_from">Translate from</span>
+              <select id="autoTranslateMode">
+                <option value="except" data-i18n="translate_from_except">
+                  All languages except the ticked ones
+                </option>
+                <option value="only" data-i18n="translate_from_only">
+                  Only the ticked languages
+                </option>
+              </select>
+            </label>
+            <div
+              id="autoTranslateLangs"
+              class="lang-chips"
+              role="group"
+              data-i18n-aria-label="label_translate_from"
+              aria-label="Translate from"
+            >
+              <!-- filled from the #targetLanguage options -->
+            </div>
+            <div id="autoTranslateLangsHint" class="hint" style="padding-left: 2px"></div>
           </div>
           <!-- hidden for save/load compat -->
           <input type="checkbox" id="autoTranslateTweets" hidden />
@@ -949,6 +1000,19 @@
             <div class="hint" style="padding-left: 2px" data-i18n="reply_variants_hint">
               More than one: pick the best draft. Each draft is a separate AI call and counts toward
               the daily limit.
+            </div>
+            <label>
+              <span data-i18n="label_reply_language">Reply language</span>
+              <select id="replyLanguage">
+                <option value="tweet" data-i18n="reply_language_tweet">Same as the tweet</option>
+                <option value="mine" data-i18n="reply_language_mine">
+                  Mine, translated on insert
+                </option>
+              </select>
+            </label>
+            <div class="hint" style="padding-left: 2px" data-i18n="reply_language_hint">
+              “Mine” uses your translation language: you read the draft, X gets it in the tweet's
+              language.
             </div>
           </div>
         </div>
@@ -1160,6 +1224,33 @@
               </label>
               <button id="cpAdd" class="btn primary" data-i18n="btn_add">Add</button>
             </details>
+            <details id="voiceForm">
+              <summary data-i18n="btn_voice_persona">+ Persona from my posts</summary>
+              <p class="hint" data-i18n="voice_hint">
+                Paste your posts with a blank line between them. Or open your own profile on X (the
+                Replies tab works too) and press Collect: TweAI shows that tab, scrolls it for up to
+                15 seconds and comes back. Edit the list as you like. Only the text in this box is
+                sent, only when you press Build, to the AI you use for replies.
+              </p>
+              <textarea
+                id="voicePosts"
+                rows="8"
+                style="width: 100%"
+                data-i18n-placeholder="ph_voice_posts"
+                data-i18n-aria-label="label_voice_posts"
+                placeholder="My posts, a blank line between them…"
+                aria-label="My posts"
+              ></textarea>
+              <div class="row-btns">
+                <button id="voiceCollect" class="btn" data-i18n="btn_voice_collect">
+                  Collect from my X tab
+                </button>
+                <button id="voiceBuild" class="btn primary" data-i18n="btn_voice_build">
+                  Build persona
+                </button>
+              </div>
+              <div id="voiceStatus" class="hint" role="status"></div>
+            </details>
             <hr style="border: none; border-top: 1px solid var(--border); margin: 12px 0" />
             <p class="hint" data-i18n="section_account_rules_hint">
               Different X accounts can use different personas. If no rule matches, the default
@@ -1206,6 +1297,52 @@
             >
               ↺ Reset counter
             </button>
+            <table class="usage-table">
+              <thead>
+                <tr>
+                  <th data-i18n="usage_spending">Spending</th>
+                  <th data-i18n="usage_calls">Requests</th>
+                  <th data-i18n="usage_tokens">Tokens</th>
+                  <th data-i18n="usage_cost">Cost (estimate)</th>
+                </tr>
+              </thead>
+              <tbody id="usagePeriods">
+                <tr>
+                  <td data-i18n="usage_today">Today</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td data-i18n="usage_7_days">7 days</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td data-i18n="usage_30_days">30 days</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+            <details id="usageByModel" hidden>
+              <summary data-i18n="usage_by_model">By model, 30 days</summary>
+              <table class="usage-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="usage_model">Model</th>
+                    <th data-i18n="usage_calls">Requests</th>
+                    <th data-i18n="usage_tokens_in_out">Tokens: in / out</th>
+                    <th data-i18n="usage_cost">Cost (estimate)</th>
+                    <th data-i18n="usage_price">USD per 1M tokens: in / out</th>
+                  </tr>
+                </thead>
+                <tbody id="usageModels"></tbody>
+              </table>
+              <p id="usageNote" class="hint"></p>
+            </details>
           </section>
 
           <!-- 3b. Storage -->

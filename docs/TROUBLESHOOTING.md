@@ -9,7 +9,7 @@ If TweAI suddenly stops working, walk through these in order. Most issues fall i
 Reading the result:
 
 - ✅ passed, ❌ failed, ⚠️ warning. On some systems the emoji render as empty boxes — the line colour still tells you: green = passed.
-- `⚠️ X / Twitter tab — no open x.com tab` is not an error: open x.com (timeline loaded) in any tab and run the check again to test page selectors.
+- `⚠️ X / Twitter tab — no x.com tab, or Chrome has put it to sleep` is not an error: open x.com (timeline loaded) in any tab and run the check again to test page selectors.
 - `❌ <Provider> key configured` means a task is routed to a provider without a key. Add the key or change **Who does what**.
 
 ## TweAI's buttons don't appear on x.com
@@ -32,13 +32,14 @@ X periodically renames `data-testid` attributes. TweAI has fallback strategies (
 **Fix:**
 
 - If this is your repo: update the relevant `find*` function in `selectors.js`, add a new fallback strategy at level 2 or 3, update the snapshots in `tests/fixtures/x/` and run `npm run test:e2e`.
+- Ads are not hidden? The `promotedPost` counter shows how ads were recognised: `l1` is X's markup (`PROMOTED_WRAPPER`, `PROMOTED_SIGNS`), `l2` the label in the post header (`PROMOTED_LABELS`), `l3` a class name. Misses are not recorded, since most posts are not ads. Copy new label words from X's string catalogs, not from a dictionary.
 - If you're a user: open a [GitHub issue](https://github.com/froggychips/tweai/issues) with the diagnostics report (see [How do I file a useful bug report](#how-do-i-file-a-useful-bug-report)) — it includes the selector statistics.
 
 ## Selector canary
 
 X DOM breakage is caught by `.github/workflows/canary.yml`:
 
-- **Fixtures** (every PR touching `selectors.js` / `content_script.js` / `tests/e2e`, and nightly): `npm run test:e2e` loads the extension into headless Chromium and runs it on saved X pages (`tests/fixtures/x/`), as is and with `data-testid` / `lang` stripped, so the level 2/3 fallbacks stay working. No network, no keys.
+- **Fixtures** (every PR touching the extension's files or `tests/e2e`, and nightly): `npm run test:e2e` loads the extension into headless Chromium and runs it on saved X pages (`tests/fixtures/x/`), as is and with `data-testid` / `lang` stripped, so the level 2/3 fallbacks stay working. No network, no keys.
 - **Live** (nightly, optional): opens the real `https://x.com/home` with a throwaway account, runs the same DOM probe as **Run health check** and fails if the level-1 (`data-testid`) hit rate drops below `CANARY_MIN_L1` (repository variable, default `0.75`). On failure it opens an issue labelled `selectors-broken`, or comments on the open one. The report contains only counts — no post text, handles or URLs. If the `X_STORAGE_STATE` secret doesn't exist, the job is skipped.
 
 ### Creating the `X_STORAGE_STATE` secret
@@ -90,12 +91,11 @@ The provider no longer serves the selected model (models get retired every few m
 
 Symptom: a slow AI request (>30s) sometimes returns `Generation failed` silently.
 
-- Since v1.8.1+, TweAI uses `chrome.alarms` to keep the service worker alive while AI calls are in-flight. If you still see this, check `chrome://serviceworker-internals/` — find the TweAI worker and look at the "Status".
-- A failed alarm-keepalive in Chrome is usually a deeper Chrome bug; retry the request once.
+- While AI calls run, TweAI keeps the service worker alive with an extension API call every 20 s. If you still see this, check `chrome://serviceworker-internals/` — find the TweAI worker and look at the "Status".
 
 ## Rate-limit (429) errors
 
-`aiFetch` retries 429/5xx automatically twice with exponential backoff (~400ms → 1.6s). If you're consistently hitting 429:
+`aiFetch` retries 429/5xx automatically twice with exponential backoff (~400ms → 1.6s). Timeouts are not retried: the provider may already be billing the request. If you're consistently hitting 429:
 
 - Check provider quota dashboard.
 - For Gemini's free tier, requests per minute are throttled too — auto-translate of the whole timeline can burst. Tweets already in your language are not sent for translation, which helps.

@@ -51,6 +51,11 @@
   const $ = (root, sel) => (root || document).querySelector(sel);
   const $$ = (root, sel) => Array.from((root || document).querySelectorAll(sel));
 
+  // TweAI's own UI sits inside X's markup and has a text field of its own (the prompt).
+  // Lookups of X's fields and buttons skip it.
+  const OWN_UI = '.tta-translation, .tta-compose-line';
+  const $$x = (root, sel) => $$(root, sel).filter(el => !el.closest(OWN_UI));
+
   // Tweet text inside <article>.
   function findTweetText(article) {
     if (!article) return '';
@@ -139,43 +144,108 @@
     return null;
   }
 
-  // Reply composer box inside the article or globally.
-  function findComposeBox(root) {
-    const r = root || document;
+  // X's post composer, by level.
+  const COMPOSE_BOX = [
     // X puts the testid on the contenteditable itself (role="textbox"); older markup
     // has the textbox inside a wrapper with the testid. Both count as level 1.
-    let el = $(
-      r,
+    [
+      'l1',
       '[data-testid="tweetTextarea_0"][role="textbox"], [data-testid="tweetTextarea_0"] div[role="textbox"]',
-    );
-    if (el) {
-      record('composeBox', 'l1');
-      return el;
+    ],
+    ['l2', 'div[role="textbox"]'],
+    ['l3', 'textarea'],
+  ];
+
+  function composeBoxIn(root) {
+    for (const [level, sel] of COMPOSE_BOX) {
+      const [box] = $$x(root, sel);
+      if (box) return { box, level };
     }
-    el = $(r, 'div[role="textbox"]');
-    if (el) {
-      record('composeBox', 'l2');
-      return el;
-    }
-    el = $(r, 'textarea');
-    if (el) {
-      record('composeBox', 'l3');
-      return el;
-    }
-    record('composeBox', 'miss');
     return null;
+  }
+
+  // Post composer box inside `root` or anywhere on the page.
+  function findComposeBox(root) {
+    const found = composeBoxIn(root);
+    record('composeBox', found ? found.level : 'miss');
+    return found ? found.box : null;
+  }
+
+  // X's own reply button of a post. No structural level: a guess could press Like or Repost.
+  function findReplyButton(article) {
+    let [el] = $$x(article, '[data-testid="reply"]');
+    if (el) {
+      record('replyButton', 'l1');
+      return el;
+    }
+    // The action bar is the last ARIA group of a post, reply is the first button in it.
+    const bar = $$x(article, '[role="group"]').pop();
+    el = bar && $(bar, 'button, [role="button"]');
+    if (el) {
+      record('replyButton', 'l2');
+      return el;
+    }
+    record('replyButton', 'miss');
+    return null;
+  }
+
+  // True for the post a status page is about: its permalink (the link around the date) is
+  // the address of the page. X keeps an inline reply box under that post only.
+  function isFocalPost(article) {
+    const statusId = path => path.match(/\/status\/(\d+)/)?.[1];
+    const id = statusId(location.pathname);
+    return (
+      Boolean(id) &&
+      $$(article, 'a[href*="/status/"] time').some(
+        time => statusId(hrefOf(time.closest('a'))) === id,
+      )
+    );
+  }
+
+  // Lookup of the field where a reply to `article` is typed. Create it before pressing X's
+  // reply button — the click changes the URL and opens a dialog — then poll the returned
+  // function. In this order it takes the composer of:
+  //   1) a dialog that was not there before, or the reply dialog the post itself is shown in;
+  //   2) the place X has moved the cursor to;
+  //   3) with `settled` (no dialog came) the inline reply box of the post's own status page.
+  // Any other composer in the page column starts a new post ("What's happening" on the home
+  // page) or answers another one, so it is never returned. Misses are normal while polling:
+  // only the `last` one is recorded.
+  function replyBoxLookup(article) {
+    const dialogs = () => $$(document, '[role="dialog"]').reverse();
+    const before = new Set(dialogs());
+    // X's reply dialog shows just the post it answers; the photo viewer lists replies too.
+    const own = article.closest('[role="dialog"]');
+    if (own && $$(own, 'article').length === 1) before.delete(own);
+    const inline = isFocalPost(article) ? article.closest('[role="dialog"], main') : null;
+
+    return ({ settled = false, last = false } = {}) => {
+      const hosts = dialogs().filter(d => !before.has(d));
+      // Level 1 only: by ARIA alone a message box looks the same.
+      const focused = document.activeElement?.closest('[data-testid="tweetTextarea_0"]');
+      if (focused && (inline?.contains(focused) || !focused.closest('main, [role="dialog"]')))
+        hosts.push(focused.parentElement);
+      if (settled && inline) hosts.push(inline);
+      const host = hosts.find(h => composeBoxIn(h));
+      if (host) return findComposeBox(host);
+      if (last) record('composeBox', 'miss');
+      return null;
+    };
   }
 
   // DM composer.
   function findDmComposers(root) {
     const r = root || document;
-    let list = $$(r, '[data-testid="dmComposerTextInput"]');
+    let list = $$x(r, '[data-testid="dmComposerTextInput"]');
     if (list.length) {
       record('dmComposer', 'l1');
       return list;
     }
     // On X the dm-input is sometimes a plain textarea inside aria-label="Type a message"
-    list = $$(r, '[aria-label*="essage" i] textarea, [aria-label*="essage" i] div[role="textbox"]');
+    list = $$x(
+      r,
+      '[aria-label*="essage" i] textarea, [aria-label*="essage" i] div[role="textbox"]',
+    );
     if (list.length) {
       record('dmComposer', 'l2');
       return list;
@@ -190,35 +260,114 @@
   // which older X builds and some A/B variants have used.
   const PROMOTED_MARKERS =
     '[data-testid="promoted-badge"], [data-promoted="true"], [data-ad="true"]';
-  // Localized "Ad" / "Promoted" labels that X renders as a bare <span>.
-  const PROMOTED_LABELS = new Set([
-    'Ad',
-    'Reklam',
-    'Sponsored',
-    'Promoted',
-    'Tanıtılan',
-    'Öne Çıkarılan',
-  ]);
+
+  // X's classic client wraps every ad in a tracking element. The same testid *inside*
+  // a post means nothing: organic videos and follow buttons carry it too.
+  const PROMOTED_WRAPPER = '[data-testid="placementTracking"]';
+
+  // X's new web client has no testids. These signs are read off its own code
+  // (abs.twimg.com/x-web, December 2026) and mean the same in every language.
+  const PROMOTED_SIGNS = [
+    'a[id$="-social"]', // "Ad", linked to the advertiser; reposts and pins put the id on a div / span
+    '[id$="-promoted"]:not(:empty)', // the same label in slightly older builds
+    'article > span [data-icon="icon-rocket"]', // "Boosted by ..."
+    'article > button [data-icon="icon-rocket"]',
+    '[id$="-attachments"] a[href*="twclid="]', // click id X adds to the links of an ad's card
+  ].join(', ');
+
+  // The word "Ad" in every interface language, copied from X's own string catalogs
+  // (abs.twimg.com, December 2026). Take new ones from there too: X's wording often
+  // differs from the dictionary ("Publicités", not "Publicité").
+  const PROMOTED_LABELS = new Set(
+    (
+      'Ad|Реклама|Anuncio|Anúncio|Publicités|Anzeige|Annuncio|Reklam|Reklama|Advertentie|' +
+      'Iklan|Quảng cáo|广告|廣告|広告|광고|विज्ञापन|الإعلان|โฆษณา|বিজ্ঞাপন|Anunci|Reklamy|Annonce|' +
+      'Διαφήμιση|آگهی|Mainos|જાહેરાત|מודעה|Oglas|Hirdetés|ಜಾಹೀರಾತು|जाहिराती|Annonse|' +
+      'Reclamă|Оглас|Annons|விளம்பரம்|اشتہار|' +
+      // Labels of older X builds.
+      'Promoted|Sponsored|Tanıtılan|Öne Çıkarılan'
+    ).split('|'),
+  );
+
+  // Where the author's own content starts: the label always stands above it.
+  const POST_BODY = [
+    '[data-testid="tweetText"]',
+    'div[dir="auto"][lang]',
+    'span[dir="auto"][lang]',
+    '[data-testid="tweetPhoto"]',
+    '[data-testid="videoPlayer"]',
+    '[data-testid="card.wrapper"]',
+    '[id$="-text"]', // new client
+    '[id$="-attachments"]',
+    '[role="group"]', // the action bar
+  ].join(', ');
+
+  // Header parts whose text is not X's label: names, links, buttons, quotes, our own block.
+  const NOT_A_LABEL =
+    'a, button, [role="link"], [role="button"], [data-testid="User-Name"], [id$="-author"], ' +
+    '[data-testid="socialContext"], [data-slot="embedded-tweet-frame"], .tta-translation';
+
+  // The whole post an element belongs to: in the new client a repost is an article
+  // inside an article.
+  function outermostPost(el) {
+    let post = null;
+    for (let a = el.closest?.('article'); a; a = a.parentElement?.closest('article')) post = a;
+    return post;
+  }
+
+  // New client: the label is a link to the advertiser right before the "More" button.
+  function hasAdvertiserLink(article) {
+    return $$(article, 'button use[href="#icon-more-dots-hor"]').some(icon => {
+      const link = icon.closest('button').previousElementSibling;
+      return Boolean(link?.matches('a[href]') && /^\/\w{1,20}$/.test(link.getAttribute('href')));
+    });
+  }
+
+  // Looks for X's label in the post header only, so a post that says "Ad", an author
+  // called "Ad" or a quoted ad never match.
+  function hasPromotedLabel(article) {
+    const body = $(article, POST_BODY);
+    const texts = document.createTreeWalker(article, window.NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const node = texts.currentNode;
+      const inHeader =
+        !body || node.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (!inHeader) return false;
+      const host = node.parentElement;
+      if (!PROMOTED_LABELS.has(node.data.trim()) || textOf(host) !== node.data.trim()) continue;
+      const excluded = host.closest(NOT_A_LABEL);
+      // The post itself may sit inside a link: only what is within the article counts.
+      if (!excluded || excluded === article || !article.contains(excluded)) return true;
+    }
+    return false;
+  }
 
   // True when the post is an ad. Only hits are recorded: most posts are not
   // ads, so a miss here is the normal case, not a sign of a broken selector.
+  //   1) X's markup, the same in every interface language
+  //   2) the label in the post header
+  //   3) a telling class name
   function isPromotedPost(article) {
     if (!article) return false;
     try {
+      const wrapper = article.closest(PROMOTED_WRAPPER);
+      const cell = article.closest('[data-testid="cellInnerDiv"]');
       if (
         article.getAttribute('data-testid') === 'promoted-tweet' ||
-        $(article, PROMOTED_MARKERS)
+        (wrapper && (!cell || cell.contains(wrapper))) ||
+        $(article, `${PROMOTED_MARKERS}, ${PROMOTED_SIGNS}`) ||
+        hasAdvertiserLink(article)
       ) {
         record('promotedPost', 'l1');
         return true;
       }
-      for (const span of $$(article, 'span')) {
-        if (PROMOTED_LABELS.has((span.textContent || '').trim())) {
-          record('promotedPost', 'l2');
-          return true;
-        }
+      if (hasPromotedLabel(article)) {
+        record('promotedPost', 'l2');
+        return true;
       }
-      if (/\bpromoted\b|\bad\b/i.test(String(article.className || ''))) {
+      // Our own classes (tta-ad-blocked) are not X's.
+      const classes = String(article.className || '').replace(/\btta-\S+/g, '');
+      if (/\bpromoted\b|\bad\b/i.test(classes)) {
         record('promotedPost', 'l3');
         return true;
       }
@@ -226,17 +375,20 @@
     return false;
   }
 
-  // Timeline posts the ad blocker inspects.
+  // Timeline posts for the ad blocker: the post `root` belongs to, else the posts inside it.
   function findPostArticles(root) {
-    return $$(root, 'article');
+    const own = outermostPost(root);
+    return own ? [own] : $$(root, 'article').filter(a => outermostPost(a) === a);
   }
 
-  // Containers of every explicit ad marker on the page: the post, the timeline
+  // Containers of every explicit ad marker in `root`: the post, the timeline
   // cell or an ARIA article, whichever is found first.
   function findPromotedContainers(root) {
     const hosts = [];
-    for (const marker of $$(root, PROMOTED_MARKERS)) {
-      let host = marker.closest('article');
+    const markers = $$(root, PROMOTED_MARKERS);
+    if (root.matches?.(PROMOTED_MARKERS)) markers.unshift(root);
+    for (const marker of markers) {
+      let host = outermostPost(marker);
       if (host) record('promotedContainer', 'l1');
       else if ((host = marker.closest('div[data-testid="cellInnerDiv"]'))) {
         record('promotedContainer', 'l2');
@@ -254,22 +406,59 @@
   const hrefOf = a => a.getAttribute('href') || '';
   const allLinks = () => $$(document, 'a[role="link"], a');
 
-  // Handle and display name of the profile owner. The handle comes from the
-  // URL: it identifies the page and does not depend on X's markup.
-  function findProfileHeader() {
-    const parts = (location.pathname || '/').split('/').filter(Boolean);
-    const handle = (parts[0] || '').replace(/^@+/, '');
+  // X's new web client has no testids: its profile header is the block that sizes the avatar.
+  const PROFILE_HEADER = '[class*="--profile-avatar-size:"]';
+  // Places that show other people: the viewer's own menu, hover cards, suggestions, posts.
+  // Links, pictures and bios found there do not describe the profile owner.
+  const OTHER_PEOPLE =
+    'nav, aside, article, [role="banner"], [role="tablist"], [data-testid="HoverCard"], ' +
+    '[data-testid="UserCell"], [data-testid="sidebarColumn"]';
+  const isOwnersPart = el => !el.closest(OTHER_PEOPLE);
+
+  // The owner's handle in X's own spelling when the header on the page belongs to
+  // `handle`, else null. On an in-app navigation X changes the URL first and redraws
+  // the header later: until then the page still shows the previous profile.
+  function profileOwner(handle) {
+    const same = name => name.toLowerCase() === handle.toLowerCase();
+    const userName = $(document, '[data-testid="UserName"]');
+    // "@handle" is the last such line: a display name may look like a handle too.
+    const shown = userName
+      ? $$(userName, '*')
+          .map(textOf)
+          .filter(t => /^@\w{1,20}$/.test(t))
+          .pop()
+      : null;
+    if (shown) return same(shown.slice(1)) ? shown.slice(1) : null;
+
+    // No "@handle" to read: go by the links to the owner's photo and follower lists.
+    const area = [PROFILE_HEADER, 'main', 'body'].find(sel => $(document, sel));
+    for (const a of $$(document, `${area} a[href]`)) {
+      const [, name] =
+        hrefOf(a).match(/\/(\w{1,20})\/(?:photo|following|followers|verified_followers)$/) || [];
+      if (name && same(name) && isOwnersPart(a)) return name;
+    }
+    return null;
+  }
+
+  // Handle and display name of the profile owner. The handle comes from the URL, which
+  // identifies the page whatever X's markup is; the header only corrects its letter case.
+  function findProfileHeader(handle) {
+    const fromUrl = (location.pathname || '/').split('/').filter(Boolean)[0] || '';
+    const wanted = handle || fromUrl.replace(/^@+/, '');
     let name = textOf($(document, '[data-testid="UserName"] div[dir="ltr"] span'));
     if (name) {
       record('profileName', 'l1');
     } else if (
-      (name = textOf($(document, '[data-testid="UserName"] span, h1, [role="heading"]')))
+      (name = textOf(
+        $(document, `${PROFILE_HEADER} h1`) ||
+          $(document, '[data-testid="UserName"] span, h1, [role="heading"]'),
+      ))
     ) {
       record('profileName', 'l2');
     } else {
       record('profileName', 'miss');
     }
-    return { name, handle };
+    return { name, handle: profileOwner(wanted) || wanted };
   }
 
   // Followers link in the profile header (its text carries the count).
@@ -290,7 +479,7 @@
       record('followersLink', 'l2');
       return el;
     }
-    el = links.find(a => /followers/i.test(textOf(a)));
+    el = links.find(a => /followers/i.test(textOf(a)) && isOwnersPart(a));
     if (el) {
       record('followersLink', 'l3');
       return el;
@@ -313,7 +502,7 @@
       record('followingLink', 'l2');
       return el;
     }
-    el = links.find(a => /following/i.test(textOf(a)));
+    el = links.find(a => /following/i.test(textOf(a)) && isOwnersPart(a));
     if (el) {
       record('followingLink', 'l3');
       return el;
@@ -322,9 +511,10 @@
     return null;
   }
 
-  // Profile avatar <img>.
+  // Profile avatar <img>. X tags every avatar with its owner's handle, and the first
+  // one on the page is usually the viewer's own.
   function findProfileAvatar(handle) {
-    let el = $(document, '[data-testid^="UserAvatar-Container-"] img');
+    let el = $$(document, `[data-testid="UserAvatar-Container-${handle}"] img`).find(isOwnersPart);
     if (el) {
       record('profileAvatar', 'l1');
       return el;
@@ -334,7 +524,9 @@
       record('profileAvatar', 'l2');
       return el;
     }
-    el = $(document, 'img[src*="pbs.twimg.com/profile_images/"]');
+    el = $$(document, 'img[src*="pbs.twimg.com/profile_images/"]').find(
+      img => isOwnersPart(img) && !img.closest('[data-testid^="UserAvatar-Container-"]'),
+    );
     if (el) {
       record('profileAvatar', 'l3');
       return el;
@@ -347,7 +539,7 @@
   // purpose: the bio has no ARIA hook, and a structural guess would feed random
   // page text into the AI context. The MCP gateway fills the gap on a miss.
   function findProfileBio() {
-    const el = $(document, '[data-testid="UserDescription"]');
+    const el = $$(document, '[data-testid="UserDescription"]').find(isOwnersPart);
     if (!el) {
       record('profileBio', 'miss');
       return null;
@@ -360,14 +552,13 @@
     );
   }
 
-  // Readiness probe polled while the profile renders. Not recorded: it runs on
-  // every mutation and would drown the health counters in expected misses.
+  // Readiness probe polled while the profile renders: does the header on the page belong
+  // to `handle`, and are the follower links there? Not recorded: it runs many times and
+  // would drown the health counters in expected misses.
   function isProfileHeaderReady(handle) {
-    const counts = `a[href="/${handle}/following"], a[href="/${handle}/verified_followers"], a[href="/${handle}/followers"]`;
-    return {
-      name: Boolean($(document, '[data-testid="UserName"]')),
-      counts: Boolean($(document, counts)),
-    };
+    const owner = profileOwner(handle);
+    const counts = `a[href="/${owner}/following"], a[href="/${owner}/verified_followers"], a[href="/${owner}/followers"]`;
+    return { owner: Boolean(owner), counts: Boolean(owner && $(document, counts)) };
   }
 
   window.TTASelectors = {
@@ -377,6 +568,8 @@
     findAccountSwitcher,
     findProfileLink,
     findComposeBox,
+    findReplyButton,
+    replyBoxLookup,
     findDmComposers,
     isPromotedPost,
     findPostArticles,

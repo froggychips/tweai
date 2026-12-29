@@ -127,6 +127,91 @@ for (const [pageName, spec] of Object.entries(PAGES)) {
   }
 }
 
+test('in-app navigation: profile data follows the profile on the page', async ({ context, sw }) => {
+  const { page } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(page.locator('article .tta-translation')).toHaveCount(3);
+  const stored = () =>
+    sw.evaluate(async () => (await chrome.storage.local.get('profileData')).profileData);
+  // X calls pushState() in the page's own world and draws the profile later.
+  await page.evaluate(() => history.pushState({}, '', '/grace_dev'));
+  await page.waitForTimeout(300);
+  expect(await stored()).toBeUndefined();
+  const [main] = fs
+    .readFileSync(FIXTURES + PAGES.profile.file, 'utf8')
+    .match(/<main[\s\S]*<\/main>/);
+  await page.evaluate(html => {
+    document.querySelector('main').outerHTML = html;
+  }, main);
+  await expect.poll(stored).toMatchObject({
+    username: 'grace_dev',
+    name: 'Grace',
+    followers: 12400,
+    following: 412,
+    bio: 'Building browser things. Opinions are cached for 5 minutes.',
+  });
+  // The next profile's URL over the same page: nothing of Grace's goes under that handle.
+  await page.evaluate(() => history.pushState({}, '', '/ada_ships'));
+  await page.waitForTimeout(300);
+  expect((await stored()).username).toBe('grace_dev');
+});
+
+test('ad blocker: hides ads added to the timeline, leaves ordinary posts alone', async ({
+  context,
+  sw,
+}) => {
+  await sw.evaluate(() => chrome.storage.local.set({ adBlockerEnabled: true }));
+  const { page } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(page.locator('article .tta-translation')).toHaveCount(3);
+  await page.evaluate(() => {
+    // Copies of an ordinary post turned into ads: X's tracking wrapper around the post,
+    // and a label in the header that shows up after the post itself.
+    const cell = document.querySelector('[data-testid="cellInnerDiv"]');
+    const copy = id => {
+      const clone = cell.cloneNode(true);
+      clone.querySelector('.tta-translation')?.remove();
+      clone.querySelector('article').id = id;
+      cell.after(clone);
+      return clone.querySelector('article');
+    };
+    const wrapped = copy('wrapped');
+    const wrapper = document.createElement('div');
+    wrapper.dataset.testid = 'placementTracking';
+    wrapped.replaceWith(wrapper);
+    wrapper.append(wrapped);
+    const labelled = copy('labelled');
+    setTimeout(() => {
+      const label = document.createElement('div');
+      label.innerHTML = '<span>Реклама</span>';
+      labelled.querySelector('[data-testid="User-Name"]').after(label);
+    }, 200);
+  });
+  await expect(page.locator('#wrapped')).toBeHidden();
+  await expect(page.locator('#labelled')).toBeHidden();
+  const ordinary = page.locator('article:not([id])');
+  await expect(ordinary).toHaveCount(3);
+  for (const post of await ordinary.all()) await expect(post).toBeVisible();
+  const { blockedAdsCount } = await sw.evaluate(() => chrome.storage.local.get('blockedAdsCount'));
+  expect(blockedAdsCount).toBe(2);
+
+  // The other two modes hide the ad's content too, and switching off gives it back.
+  const send = msg =>
+    sw.evaluate(async msg => {
+      const [tab] = await chrome.tabs.query({ url: 'https://x.com/*' });
+      await chrome.tabs.sendMessage(tab.id, { type: 'TTA_ADBLOCK', ...msg });
+    }, msg);
+  const ad = page.locator('#labelled');
+  const text = ad.locator('[data-testid="tweetText"]');
+  await send({ name: 'UPDATE_SETTINGS', removeCompletely: false, chillMode: true });
+  await expect(ad.locator('.tta-cat-box')).toBeVisible();
+  await expect(text).toBeHidden();
+  await send({ name: 'UPDATE_SETTINGS', removeCompletely: false, chillMode: false });
+  await expect(ad).toBeVisible();
+  await expect(ad.locator('.tta-cat-box')).toHaveCount(0);
+  await expect(text).toBeHidden();
+  await send({ name: 'TOGGLE_ENABLED', enabled: false });
+  await expect(text).toBeVisible();
+});
+
 test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)', async ({
   context,
   sw,
@@ -153,6 +238,81 @@ test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)'
   // The quoted post made it into the prompt — quote extraction works on this DOM.
   expect(await replyBody).toContain('keep-alive alarms');
   expect(aiCalls.every(u => u.startsWith('https://api.openai.com/'))).toBe(true);
+});
+
+// --- The way of a reply: draft → X's own text field ---
+// The snapshots get X's live parts from tests/fixtures/x/composer.js: an editor that breaks
+// when its DOM is changed from outside, and the dialog X opens on reply.
+
+const DRAFT = { text: 'STUB-AI-ANSWER', broken: false };
+const EMPTY = { text: '', broken: false };
+const editorState = box => box.evaluate(el => ({ ...el.editor }));
+
+async function openLive({ context, sw }, pageName) {
+  const { page } = await openFixture({ context, sw }, pageName, 'testid');
+  // The log panel of dev builds floats over the bottom of the page and takes the clicks.
+  await page.addStyleTag({ content: '#tta-dev-logger { display: none }' });
+  await page.addScriptTag({ path: FIXTURES + 'composer.js' });
+  await page.evaluate(() =>
+    document.querySelectorAll('[contenteditable]').forEach(window.XStub.mountEditor),
+  );
+  return page;
+}
+
+async function replyWithAi(post) {
+  await post.locator('[data-tta-act="explain"]').click();
+  await expect(post.locator('.tta-copy-reply')).toBeDisabled();
+  await post.locator('[data-tta-act="reply"]').click();
+  await expect(post.locator('[data-tta-section="suggested-reply"]')).toHaveText(DRAFT.text);
+  await post.locator('.tta-copy-reply').click();
+}
+
+test('home: AI Reply → Tweet fills the reply dialog, not "What\'s happening"', async ({
+  context,
+  sw,
+}) => {
+  const page = await openLive({ context, sw }, 'home');
+  await page.evaluate(() => window.XStub.openDialogOnReply());
+  await replyWithAi(page.locator('main article').first());
+  const box = page.locator('[role="dialog"] [data-testid="tweetTextarea_0"]');
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
+  await expect(box).toHaveText(DRAFT.text);
+  expect(await editorState(page.locator('main [data-testid="tweetTextarea_0"]'))).toEqual(EMPTY);
+  await expect(page.locator('main .tta-compose-input').first()).toHaveValue('');
+});
+
+test('status: AI Reply → Tweet uses the inline box for the focal post, a dialog for others', async ({
+  context,
+  sw,
+}) => {
+  const page = await openLive({ context, sw }, 'status');
+  const inline = page.locator('main [data-testid="tweetTextarea_0"]');
+  await replyWithAi(page.locator('main article').nth(2));
+  await expect.poll(() => editorState(inline)).toEqual(DRAFT);
+
+  await page.evaluate(() => window.XStub.openDialogOnReply());
+  await replyWithAi(page.locator('main article').nth(3));
+  const box = page.locator('[role="dialog"] [data-testid="tweetTextarea_0"]');
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
+  expect(await editorState(inline)).toEqual(DRAFT); // still the first reply only
+});
+
+test('DM: prompt → draft → Insert; the conversation is not sent', async ({ context, sw }) => {
+  const page = await openLive({ context, sw }, 'dm');
+  const request = context.waitForEvent('request', r => r.url().includes('api.openai.com'));
+  await page.locator('.tta-compose-btn').click();
+  await page.locator('.tta-compose-input').fill('invite them for lunch');
+  await expect(page.locator('.tta-dm-reply')).toBeDisabled();
+  await page.locator('.tta-compose-input').press('Enter');
+  await expect(page.locator('[data-tta-section="suggested-reply"]')).toHaveText(DRAFT.text);
+  const sent = (await request).postData();
+  expect(sent).toContain('invite them for lunch');
+  expect(sent).not.toContain('does the reply helper work');
+
+  const box = page.locator('[data-testid="dmComposerTextInput"]');
+  expect(await editorState(box)).toEqual(EMPTY);
+  await page.locator('.tta-dm-reply').click();
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
 });
 
 test('health-check DOM probe reports level-1 hits on the snapshot', async ({ context, sw }) => {
@@ -187,4 +347,27 @@ test('Options → Diagnostics → Export report downloads a report without secre
   expect(md).not.toContain('sk-e2e-fake-key');
   expect(md).not.toContain('e2e-mcp-token');
   await expect(page.locator('#diagExportStatus')).not.toHaveText('');
+});
+
+test('no "tabs" permission needed: Options still finds and messages the open X tab', async ({
+  context,
+  sw,
+  extensionId,
+}) => {
+  const { page: x } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(x.locator('article .tta-translation')).toHaveCount(3);
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+
+  // chrome.tabs.query({ url }) + scripting.executeScript: host access to x.com is enough.
+  await options.locator('#healthRun').dispatchEvent('click');
+  await expect(options.locator('#healthResult .health-ok')).toContainText([
+    'X / Twitter tab — https://x.com/home',
+    'X DOM selectors found',
+  ]);
+
+  // chrome.tabs.sendMessage to every X tab.
+  await options.locator('#adPanel').evaluate(el => (el.checked = true));
+  await options.locator('#adSave').dispatchEvent('click');
+  await expect(x.locator('#tta-ad-panel')).toBeVisible();
 });

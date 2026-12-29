@@ -37,12 +37,22 @@
   "card_translate_sub": { "message": "Automatically in the timeline" },
   "label_translate_to": { "message": "Translate to" },
   "lang_auto": { "message": "Browser language (auto)" },
+  "label_translate_from": { "message": "Translate from" },
+  "translate_from_except": { "message": "All languages except the ticked ones" },
+  "translate_from_only": { "message": "Only the ticked languages" },
+  "translate_from_except_hint": { "message": "Tick the languages you read yourself: posts in them stay as they are. 🌐 under a post still translates it on demand." },
+  "translate_from_only_hint": { "message": "Posts in other languages stay as they are. 🌐 under a post still translates it on demand." },
+  "translate_from_only_empty": { "message": "No language is ticked yet, so every post is translated. Tick the ones you need." },
 
   "card_ai_title": { "message": "AI Assistant" },
   "card_ai_sub": { "message": "Replies and tweet explanations" },
   "label_persona": { "message": "Persona" },
   "label_reply_variants": { "message": "Reply drafts at once" },
   "reply_variants_hint": { "message": "More than one: pick the best draft. Each draft is a separate AI call and counts toward the daily limit." },
+  "label_reply_language": { "message": "Reply language" },
+  "reply_language_tweet": { "message": "Same as the tweet" },
+  "reply_language_mine": { "message": "Mine, translated on insert" },
+  "reply_language_hint": { "message": "“Mine” uses your translation language: you read the draft, X gets it in the tweet's language." },
 
   "card_ad_title": { "message": "Block ads" },
   "card_ad_sub": { "message": "Hide promoted posts" },
@@ -88,6 +98,31 @@
   "label_style_prompt": { "message": "Style description" },
   "ph_persona_prompt": { "message": "Write like…" },
   "btn_add": { "message": "Add" },
+  "btn_voice_persona": { "message": "+ Persona from my posts" },
+  "voice_hint": { "message": "Paste your posts with a blank line between them. Or open your own profile on X (the Replies tab works too) and press Collect: TweAI shows that tab, scrolls it for up to 15 seconds and comes back. Edit the list as you like. Only the text in this box is sent, only when you press Build, to the AI you use for replies." },
+  "label_voice_posts": { "message": "My posts" },
+  "ph_voice_posts": { "message": "My posts, a blank line between them…" },
+  "btn_voice_collect": { "message": "Collect from my X tab" },
+  "btn_voice_build": { "message": "Build persona" },
+  "voice_count": {
+    "message": "Posts: $COUNT$ (at least 5 needed, the first 40 are used)",
+    "placeholders": {
+      "count": { "content": "$1", "example": "24" }
+    }
+  },
+  "voice_persona_name": { "message": "My voice" },
+  "msg_voice_collecting": { "message": "Collecting posts from your X tab…" },
+  "msg_voice_open_profile": {
+    "message": "Open your own profile on X in a tab ($PAGE$), then press Collect again. Only your own posts can be collected.",
+    "placeholders": {
+      "page": { "content": "$1", "example": "x.com/yourhandle" }
+    }
+  },
+  "msg_voice_no_posts": { "message": "No posts found on your profile. Paste them here." },
+  "msg_voice_building": { "message": "Building the persona, this can take up to a minute…" },
+  "msg_voice_too_few": { "message": "At least 5 posts are needed to catch your voice." },
+  "msg_voice_ready": { "message": "The draft is in the form above: edit it and press Add." },
+  "msg_voice_failed": { "message": "It did not work: " },
   "section_account_rules_hint": { "message": "Different X accounts can use different personas. If no rule matches, the default persona is used." },
   "btn_add_account_rule": { "message": "+ Add a per-account rule" },
   "label_handle": { "message": "Handle (with @)" },
@@ -97,6 +132,53 @@
   "label_daily_tokens": { "message": "Tokens per day" },
   "budget_unlimited_hint": { "message": "(0 = unlimited)" },
   "btn_reset_counter": { "message": "↺ Reset counter" },
+  "usage_limit_used": {
+    "message": "Counted toward today's limit: $USED$ of $LIMIT$ tokens.",
+    "placeholders": {
+      "used": { "content": "$1", "example": "12,300" },
+      "limit": { "content": "$2", "example": "50,000" }
+    }
+  },
+  "usage_no_limit": { "message": "No daily limit set." },
+  "usage_unavailable": { "message": "Usage unavailable." },
+  "usage_spending": { "message": "Spending" },
+  "usage_calls": { "message": "Requests" },
+  "usage_tokens": { "message": "Tokens" },
+  "usage_cost": { "message": "Cost (estimate)" },
+  "usage_today": { "message": "Today" },
+  "usage_7_days": { "message": "7 days" },
+  "usage_30_days": { "message": "30 days" },
+  "usage_by_model": { "message": "By model, 30 days" },
+  "usage_model": { "message": "Model" },
+  "usage_tokens_in_out": { "message": "Tokens: in / out" },
+  "usage_price": { "message": "USD per 1M tokens: in / out" },
+  "usage_price_in_aria": {
+    "message": "$MODEL$: USD per 1M input tokens",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_out_aria": {
+    "message": "$MODEL$: USD per 1M output tokens",
+    "placeholders": {
+      "model": { "content": "$1", "example": "gpt-6-luna" }
+    }
+  },
+  "usage_price_unknown": { "message": "price unknown" },
+  "usage_cost_partial": {
+    "message": "$COST$ + $TOKENS$ tokens of unknown price",
+    "placeholders": {
+      "cost": { "content": "$1", "example": "$0.12" },
+      "tokens": { "content": "$2", "example": "3,000" }
+    }
+  },
+  "usage_no_breakdown": { "message": "Older data, not split by model" },
+  "usage_note": {
+    "message": "Estimate: tokens × list prices as of $DATE$, without cache discounts. Grok and OpenRouter report the exact amount. If your price differs (0 on Gemini's free tier), enter it in the table and press Save.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "12/29/2026" }
+    }
+  },
 
   "section_dev_title": { "message": "🛠 For developers" },
   "section_mcp_title": { "message": "⚡ MCP Gateway" },
@@ -147,8 +229,6 @@
   "cs_compose_title": { "message": "Write a prompt" },
   "cs_compose_ph_post": { "message": "Your prompt for this post…" },
   "cs_compose_ph_dm": { "message": "Your prompt for this DM…" },
-  "cs_compose_sending": { "message": "Sending…" },
-  "cs_compose_error": { "message": "Generation failed" },
   "cs_nocensor": { "message": "no filter" },
   "cs_translate_title": { "message": "Translate" },
   "cs_explain": { "message": "🤖 Explain" },
@@ -163,18 +243,29 @@
   "cs_tweet": { "message": "Tweet" },
   "cs_insert_dm": { "message": "Insert" },
   "cs_insert_dm_title": { "message": "Insert into the message box" },
+  "cs_insert_copied": { "message": "Couldn't put the text into X's field. It's copied: paste it." },
+  "cs_insert_failed": { "message": "Couldn't put the text into X's field. Copy it from above." },
   "cs_cached": { "message": "(cached)" },
   "cs_translating": { "message": "Translating…" },
   "cs_translation_failed": { "message": "Translation failed" },
+  "cs_same_lang": { "message": "Already in your target language" },
   "cs_analyzing": { "message": "Analyzing…" },
   "cs_analyze_failed": { "message": "Analyze failed" },
   "cs_generating": { "message": "Generating…" },
   "cs_reply_failed": { "message": "Reply failed" },
+  "cs_empty_reply": { "message": "the model returned an empty reply" },
   "cs_stop": { "message": "Stop" },
   "cs_stop_title": { "message": "Stop generating" },
   "cs_pick_variant": { "message": "Pick a draft:" },
   "cs_variant_title": { "message": "Use this draft" },
+  "cs_refine_shorter": { "message": "Shorter" },
+  "cs_refine_sharper": { "message": "Sharper" },
+  "cs_refine_angle": { "message": "Another angle" },
+  "cs_refine_undo": { "message": "Back to the previous draft" },
+  "cs_show_translation": { "message": "show translation" },
   "cs_stream_lost": { "message": "Connection to the extension was lost" },
+  "cs_reload_notice": { "message": "TweAI was updated or turned off. Reload this tab." },
+  "cs_reload": { "message": "Reload" },
   "persona_default_label": { "message": "Default" },
   "persona_tech_founder_label": { "message": "Founder" },
   "persona_engineer_label": { "message": "Engineer" },

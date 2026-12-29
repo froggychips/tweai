@@ -164,6 +164,8 @@ const baseDefaults = {
   googleApiKey: '',
   // Timeline
   autoTranslateTweets: true,
+  autoTranslateMode: 'except',
+  autoTranslateLangs: [],
   targetLanguage: 'auto',
   // Personas
   persona: 'default',
@@ -171,8 +173,10 @@ const baseDefaults = {
   accountPreferences: {},
   // Token budget
   dailyTokenBudget: 0,
+  modelPrices: {},
   // Reply drafts per click (1–3)
   replyVariants: 1,
+  replyLanguage: 'tweet', // 'tweet' | 'mine' (translated on insert)
   // MCP
   mcpUrl: '',
   mcpToken: '',
@@ -307,6 +311,8 @@ async function load() {
   const savedLang = prefs.targetLanguage || 'auto';
   $('targetLanguage').value = savedLang;
   if (!$('targetLanguage').value) $('targetLanguage').value = 'auto';
+  $('autoTranslateMode').value = prefs.autoTranslateMode === 'only' ? 'only' : 'except';
+  renderTranslateLangs(prefs.autoTranslateLangs || []);
   $('translationProvider').value = prefs.translationProvider || 'openai';
   $('googleApiKey').value = prefs.googleApiKey || '';
   // Appearance
@@ -318,6 +324,7 @@ async function load() {
   $('replyVariants').value = String(
     Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)),
   );
+  $('replyLanguage').value = prefs.replyLanguage === 'mine' ? 'mine' : 'tweet';
   $('mcpUrl').value = prefs.mcpUrl || '';
   $('mcpToken').value = prefs.mcpToken || '';
 
@@ -426,6 +433,94 @@ async function deleteCustomPersona(id) {
   await refreshPersonaUi($('persona').value);
 }
 
+// === Persona from my posts ===
+
+// Posts in the box are separated by blank lines.
+const voicePosts = () =>
+  $('voicePosts')
+    .value.split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+function showVoiceStatus(text) {
+  $('voiceStatus').textContent = text;
+  $('voiceStatus').style.color = '';
+}
+
+function showVoiceCount() {
+  const n = String(voicePosts().length);
+  showVoiceStatus(
+    i18n('voice_count', [n]) || `Posts: ${n} (at least 5 needed, the first 40 are used)`,
+  );
+}
+
+function voiceErrorText(r) {
+  switch (r?.code) {
+    case 'OPEN_OWN_PROFILE': {
+      const page = r.handle ? `x.com/${r.handle}` : 'x.com';
+      return (
+        i18n('msg_voice_open_profile', [page]) ||
+        `Open your own profile on X in a tab (${page}), then press Collect again. Only your own posts can be collected.`
+      );
+    }
+    case 'NO_POSTS':
+      return i18n('msg_voice_no_posts') || 'No posts found on your profile. Paste them here.';
+    case 'TOO_FEW_POSTS':
+      return i18n('msg_voice_too_few') || 'At least 5 posts are needed to catch your voice.';
+    default:
+      return (
+        (i18n('msg_voice_failed') || 'It did not work: ') +
+        String(r?.error || 'error').replace(/^Error:\s*/, '')
+      );
+  }
+}
+
+// Both buttons stay disabled until the request ends, so a second click can't start another one.
+async function voiceRequest(msg, progress, onOk) {
+  const buttons = [$('voiceCollect'), $('voiceBuild')];
+  for (const b of buttons) b.disabled = true;
+  showVoiceStatus(progress);
+  try {
+    const r = await sendMessage(msg);
+    if (r?.ok) onOk(r);
+    else showStatus($('voiceStatus'), false, voiceErrorText(r));
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+const collectVoicePosts = () =>
+  voiceRequest(
+    { type: 'TTA_VOICE_COLLECT' },
+    i18n('msg_voice_collecting') || 'Collecting posts from your X tab…',
+    r => {
+      // A blank line inside a post would split it in two here.
+      const found = r.posts.map(p => p.replace(/\n\s*\n/g, '\n'));
+      // Added to what is already in the box: Posts and Replies can be collected in turn.
+      $('voicePosts').value = [...new Set([...voicePosts(), ...found])].join('\n\n');
+      showVoiceCount();
+    },
+  );
+
+const buildVoicePersona = () =>
+  voiceRequest(
+    { type: 'TTA_VOICE_BUILD', posts: voicePosts() },
+    i18n('msg_voice_building') || 'Building the persona, this can take up to a minute…',
+    r => {
+      // Only a draft in the usual form: the user edits it and presses Add.
+      $('cpLabel').value = i18n('voice_persona_name') || 'My voice';
+      $('cpPrompt').value = r.prompt;
+      $('cpPrompt').rows = 14;
+      $('customPersonaForm').open = true;
+      $('cpPrompt').focus();
+      showStatus(
+        $('voiceStatus'),
+        true,
+        i18n('msg_voice_ready') || 'The draft is in the form above: edit it and press Add.',
+      );
+    },
+  );
+
 // === Per-account personas ===
 
 function renderAccountPrefs() {
@@ -485,41 +580,147 @@ async function deleteAccountPref(handle) {
   renderAccountPrefs();
 }
 
-// === Token budget ===
+// === Auto-translate languages ===
+
+// The same languages as in "Translate to", so options.html keeps a single list.
+function renderTranslateLangs(picked) {
+  const box = $('autoTranslateLangs');
+  clear(box);
+  for (const { value, textContent } of $('targetLanguage').options) {
+    if (value === 'auto') continue;
+    const chip = document.createElement('label');
+    chip.className = 'lang-chip';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = value;
+    input.checked = picked.includes(value);
+    const name = document.createElement('span');
+    name.textContent = textContent.trim();
+    chip.append(input, name);
+    box.appendChild(chip);
+  }
+  updateTranslateLangsHint();
+}
+
+function pickedTranslateLangs() {
+  return [...$('autoTranslateLangs').querySelectorAll('input:checked')].map(i => i.value);
+}
+
+function updateTranslateLangsHint() {
+  let text;
+  if ($('autoTranslateMode').value !== 'only')
+    text =
+      i18n('translate_from_except_hint') ||
+      'Tick the languages you read yourself: posts in them stay as they are. 🌐 under a post still translates it on demand.';
+  else if (pickedTranslateLangs().length)
+    text =
+      i18n('translate_from_only_hint') ||
+      'Posts in other languages stay as they are. 🌐 under a post still translates it on demand.';
+  else
+    text =
+      i18n('translate_from_only_empty') ||
+      'No language is ticked yet, so every post is translated. Tick the ones you need.';
+  $('autoTranslateLangsHint').textContent = text;
+}
+
+// === Token budget and spending ===
+
+const formatNumber = n => n.toLocaleString();
+const formatUsd = n => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+
+function costText({ usd, unpriced }) {
+  if (unpriced && !usd) return i18n('usage_price_unknown') || 'price unknown';
+  const cost = usd > 0 && usd < 0.01 ? '< ' + formatUsd(0.01) : formatUsd(usd);
+  if (!unpriced) return cost;
+  const tokens = formatNumber(unpriced);
+  return (
+    i18n('usage_cost_partial', [cost, tokens]) || `${cost} + ${tokens} tokens of unknown price`
+  );
+}
+
+// 'provider:model' → model; Custom is named because it can serve any provider's models.
+function usageModelName(key) {
+  if (!key) return i18n('usage_no_breakdown') || 'Older data, not split by model';
+  const model = key.slice(key.indexOf(':') + 1);
+  return key.startsWith('custom:') ? `${i18n('tab_custom') || 'Custom'}: ${model}` : model;
+}
+
+// Fields for the user's own price; the list price is the placeholder. Not needed when the
+// exact cost is known.
+function priceFields({ key, exact, listPrice, ownPrice }) {
+  if (!key || exact) return '—';
+  const model = usageModelName(key);
+  const labels = [
+    i18n('usage_price_in_aria', [model]) || `${model}: USD per 1M input tokens`,
+    i18n('usage_price_out_aria', [model]) || `${model}: USD per 1M output tokens`,
+  ];
+  const box = document.createElement('div');
+  box.className = 'usage-price';
+  box.dataset.key = key;
+  for (const [i, label] of labels.entries()) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.step = 'any';
+    input.value = ownPrice?.[i] ?? '';
+    input.placeholder = listPrice?.[i] ?? '?';
+    input.setAttribute('aria-label', label);
+    box.append(input);
+  }
+  return box;
+}
+
+// Saved prices with the table's fields applied: both empty — back to the list price.
+async function editedModelPrices() {
+  const { modelPrices } = await storageGet({ modelPrices: {} });
+  for (const box of document.querySelectorAll('.usage-price')) {
+    const inputs = [...box.children];
+    if (inputs.some(el => el.value))
+      modelPrices[box.dataset.key] = inputs.map(el =>
+        Math.max(0, parseFloat(el.value || el.placeholder) || 0),
+      );
+    else delete modelPrices[box.dataset.key];
+  }
+  return modelPrices;
+}
 
 async function refreshUsage() {
   const r = await sendMessage({ type: 'TTA_GET_USAGE' });
   const panel = $('usagePanel');
-  clear(panel);
   if (!r?.ok) {
-    panel.textContent = 'Usage unavailable.';
+    panel.textContent = i18n('usage_unavailable') || 'Usage unavailable.';
     return;
   }
-  const total = (r.usage.input || 0) + (r.usage.output || 0);
-  const budget = r.budget || 0;
-  const parts = [
-    `Today (${r.day}) — input `,
-    [r.usage.input, 'b'],
-    ' + output ',
-    [r.usage.output, 'b'],
-    ' = ',
-    [total, 'b'],
-    ` tokens across ${r.usage.calls} calls.`,
-  ];
-  if (budget) {
-    parts.push(' Budget ', [budget, 'b'], '; remaining ', [Math.max(0, budget - total), 'b'], '.');
-  } else {
-    parts.push(' No daily budget set.');
+  const used = formatNumber(r.usage.input + r.usage.output);
+  const limit = formatNumber(r.budget || 0);
+  panel.textContent = r.budget
+    ? i18n('usage_limit_used', [used, limit]) ||
+      `Counted toward today's limit: ${used} of ${limit} tokens.`
+    : i18n('usage_no_limit') || 'No daily limit set.';
+  $('usageReset').hidden = !r.budget;
+
+  for (const [i, p] of r.periods.entries()) {
+    const [, calls, tokens, cost] = $('usagePeriods').rows[i].cells;
+    calls.textContent = formatNumber(p.calls);
+    tokens.textContent = formatNumber(p.input + p.output);
+    cost.textContent = costText(p);
   }
-  for (const part of parts) {
-    if (Array.isArray(part)) {
-      const tag = document.createElement(part[1]);
-      tag.textContent = String(part[0]);
-      panel.appendChild(tag);
-    } else {
-      panel.appendChild(document.createTextNode(part));
-    }
+
+  const table = $('usageModels');
+  clear(table);
+  for (const m of r.models) {
+    const row = table.insertRow();
+    row.insertCell().append(usageModelName(m.key));
+    row.insertCell().append(formatNumber(m.calls));
+    row.insertCell().append(`${formatNumber(m.input)} / ${formatNumber(m.output)}`);
+    row.insertCell().append(costText(m));
+    row.insertCell().append(priceFields(m));
   }
+  $('usageByModel').hidden = !r.models.length;
+  const date = new Date(r.pricesChecked).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  $('usageNote').textContent =
+    i18n('usage_note', [date]) ||
+    `Estimate: tokens × list prices as of ${date}, without cache discounts. Grok and OpenRouter report the exact amount. If your price differs (0 on Gemini's free tier), enter it in the table and press Save.`;
 }
 
 async function resetUsage() {
@@ -614,6 +815,7 @@ async function save() {
   }
   if ($('storageError')) $('storageError').hidden = true;
   flashSaved();
+  await refreshUsage(); // the limit and prices may have changed
 }
 
 async function saveFields() {
@@ -645,6 +847,8 @@ async function saveFields() {
     replyProvider: $('replyProvider').value,
     // Translation
     autoTranslateTweets: $('autoTranslateTweets').checked,
+    autoTranslateMode: $('autoTranslateMode').value,
+    autoTranslateLangs: pickedTranslateLangs(),
     targetLanguage: $('targetLanguage').value,
     translationProvider: $('translationProvider').value,
     googleApiKey: $('googleApiKey').value.trim(),
@@ -655,7 +859,9 @@ async function saveFields() {
     // Personas / budget
     persona: $('persona').value,
     dailyTokenBudget: Math.max(0, parseInt($('dailyTokenBudget').value, 10) || 0),
+    modelPrices: await editedModelPrices(),
     replyVariants: Math.min(3, Math.max(1, parseInt($('replyVariants').value, 10) || 1)),
+    replyLanguage: $('replyLanguage').value,
     // MCP
     mcpUrl: $('mcpUrl').value.trim(),
     mcpToken: $('mcpToken').value.trim(),
@@ -1186,6 +1392,9 @@ document.addEventListener('DOMContentLoaded', () => {
     save();
   });
 
+  for (const id of ['autoTranslateMode', 'autoTranslateLangs'])
+    $(id).addEventListener('change', updateTranslateLangsHint);
+
   // Ad big toggle
   $('toggle-ad')?.addEventListener('click', () => {
     const cb = $('adEnabled');
@@ -1209,6 +1418,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('bgStyle')?.addEventListener('change', updateAppearancePreview);
   $('persona')?.addEventListener('change', () => updatePersonaHint($('persona').value));
   $('cpAdd').addEventListener('click', addCustomPersona);
+  $('voicePosts').addEventListener('input', showVoiceCount);
+  $('voiceCollect').addEventListener('click', collectVoicePosts);
+  $('voiceBuild').addEventListener('click', buildVoicePersona);
   $('apAdd').addEventListener('click', addAccountPref);
   $('usageReset').addEventListener('click', resetUsage);
   $('healthRun').addEventListener('click', runHealth);

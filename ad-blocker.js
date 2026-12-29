@@ -4,6 +4,9 @@
 // posts, shows a placeholder instead, or swaps them for a cat picture ("chill
 // mode"). Every X DOM lookup goes through window.TTASelectors (selectors.js),
 // which the manifest loads before this file.
+//
+// The whole page is checked only when the blocker is turned on, when the mode
+// changes and on navigation. In between, only the posts that changed are.
 
 (() => {
   const DEBUG = false;
@@ -38,8 +41,8 @@
   ];
   const CAT_FALLBACK = 'https://placekitten.com/600/400';
   const BLOCKED_TEXT = 'THIS AD HAS BEEN BLOCKED';
-  const BLOCKED_STYLE =
-    'padding:20px;text-align:center;color:#657786;border:1px solid #e1e8ed;border-radius:15px;margin:10px 0;';
+  // More changed nodes than this in one go: checking the whole page is cheaper.
+  const MAX_CHANGED = 200;
 
   const randCat = () => CAT_IMAGES[Math.floor(Math.random() * CAT_IMAGES.length)];
 
@@ -60,10 +63,9 @@
       #tta-ad-panel .toggle { appearance:none; border:none; background:#fff; color:#1DA1F2; padding:6px 10px; border-radius:8px; font-weight:700; cursor:pointer; }
       #tta-ad-panel .counter { background:#fff; color:#1DA1F2; padding:6px 10px; border-radius:8px; font-weight:700; }
       .tta-ad-blocked { position: relative !important; min-height: 100px !important; width: 100% !important; box-sizing: border-box !important; }
-      .tta-ad-blocked:not(.tta-chill) * { display: none !important; }
+      .tta-ad-blocked > :not(.tta-cat-box) { display: none !important; }
       .tta-ad-blocked:not(.tta-chill)::after { content: '${BLOCKED_TEXT}'; position:absolute; inset:auto 0 0 0; top:50%; transform: translateY(-50%); text-align:center; font-weight:800; color:#e02f2f; }
       .tta-ad-blocked.tta-chill { display:block !important; background:transparent !important; border:none !important; padding:0 !important; margin:8px 0 !important; }
-      .tta-ad-blocked.tta-chill * { display: initial !important; }
       .tta-cat-box { position: relative; width: 100%; overflow: hidden; border-radius: 16px; background: #f7f7f8; border: 1px solid #e1e8ed; }
       .tta-cat-box img { width: 100%; height: auto; display: block; border-radius: 16px; }
       .tta-cat-overlay { position:absolute; left:0; right:0; bottom:0; padding:8px 12px; background:linear-gradient(to top, rgba(0,0,0,.6), transparent); color:#fff; font-weight:600; text-shadow:0 1px 2px rgba(0,0,0,.4); }
@@ -143,13 +145,7 @@
     document.body.appendChild(host);
     STATE.panelEl = host;
     host.style.display = 'block';
-    toggle.addEventListener('click', async () => {
-      STATE.enabled = !STATE.enabled;
-      updateCounter();
-      await saveSettings();
-      if (!STATE.enabled) unmarkAll();
-      else scanAndBlock();
-    });
+    toggle.addEventListener('click', () => setEnabled(!STATE.enabled));
   }
 
   function hidePanelIfNeeded() {
@@ -161,119 +157,165 @@
     }
   }
 
-  function unmarkAll() {
-    document.querySelectorAll('.tta-ad-blocked').forEach(node => {
-      try {
-        node.classList.remove('tta-ad-blocked', 'tta-chill');
-        node.removeAttribute('data-tta-ad');
-        node.removeAttribute('data-tta-mode');
-        node.style.display = '';
-      } catch {}
-    });
+  // Undoes what a mode did to the ad element.
+  function resetLook(node) {
+    node.classList.remove('tta-chill');
+    node.style.display = '';
+    node.querySelector('.tta-cat-box')?.remove();
   }
 
-  function replaceWithCat(node) {
-    try {
-      const img = el('img', { alt: 'Cute cat', src: randCat() });
-      img.onerror = () => {
-        img.onerror = null;
-        img.src = CAT_FALLBACK;
-      };
-      const overlay = el('div', { className: 'tta-cat-overlay' }, [
-        'Replaced an ad with a cute cat 🐱',
-      ]);
-      node.replaceChildren(el('div', { className: 'tta-cat-box' }, [img, overlay]));
-      node.classList.add('tta-chill');
-      Object.assign(node.style, {
-        display: 'block',
-        background: 'transparent',
-        border: 'none',
-        padding: '0',
-        margin: '8px 0',
-      });
-    } catch {}
+  function unmark(node) {
+    node.classList.remove('tta-ad-blocked');
+    node.removeAttribute('data-tta-ad');
+    node.removeAttribute('data-tta-mode');
+    resetLook(node);
   }
 
-  function showBlockedMessage(node) {
-    const message = el('div', {}, [BLOCKED_TEXT]);
-    message.style.cssText = BLOCKED_STYLE;
-    node.replaceChildren(message);
+  const markedAds = () => document.querySelectorAll('.tta-ad-blocked');
+
+  function showCat(node) {
+    const img = el('img', { alt: 'Cute cat', src: randCat() });
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = CAT_FALLBACK;
+    };
+    const overlay = el('div', { className: 'tta-cat-overlay' }, [
+      'Replaced an ad with a cute cat 🐱',
+    ]);
+    node.append(el('div', { className: 'tta-cat-box' }, [img, overlay]));
+    node.classList.add('tta-chill');
   }
 
-  // Applies the current mode to an ad. Returns true only for a newly found ad,
-  // so the caller counts each ad once.
+  // X's own nodes always stay where they are, at most hidden by our styles. X breaks when
+  // its nodes disappear, the next check can still read the label, and a post that is not an
+  // ad any more, or a blocker switched off, gets its content back.
+  function applyMode(node) {
+    const mode = STATE.removeCompletely ? 'removed' : STATE.chillMode ? 'chill' : 'blocked';
+    const previous = node.getAttribute('data-tta-mode');
+    if (previous === mode) return;
+    if (previous) resetLook(node);
+    if (mode === 'removed') node.style.display = 'none';
+    else if (mode === 'chill') showCat(node);
+    node.setAttribute('data-tta-mode', mode); // 'blocked' is drawn by the styles alone
+  }
+
+  // Ads already in the statistics. Kept apart from the CSS class, so turning the
+  // blocker off and on again does not count the same ad twice.
+  const counted = new WeakSet();
+
+  // Applies the current mode to an ad. Returns true only for an ad seen for the
+  // first time, so the caller counts each ad once.
   function processAd(node) {
-    const mode = node.getAttribute('data-tta-mode');
-    const isNew = !node.classList.contains('tta-ad-blocked');
-    if (isNew) {
-      node.classList.add('tta-ad-blocked');
-      node.setAttribute('data-tta-ad', '1');
-      STATE.stats.blocked += 1;
-      STATE.stats.lastAt = new Date().toISOString();
-    }
-    if (STATE.removeCompletely) {
-      if (isNew || mode !== 'removed') {
-        node.style.display = 'none';
-        node.setAttribute('data-tta-mode', 'removed');
-      }
-    } else if (STATE.chillMode) {
-      if (isNew || mode !== 'chill') {
-        replaceWithCat(node);
-        node.setAttribute('data-tta-mode', 'chill');
-      }
-    } else if (isNew || mode !== 'blocked') {
-      showBlockedMessage(node);
-      node.setAttribute('data-tta-mode', 'blocked');
-    }
-    return isNew;
+    node.classList.add('tta-ad-blocked');
+    node.setAttribute('data-tta-ad', '1');
+    applyMode(node);
+    if (counted.has(node)) return false;
+    counted.add(node);
+    STATE.stats.blocked += 1;
+    STATE.stats.lastAt = new Date().toISOString();
+    return true;
   }
 
-  function scanAndBlock() {
-    if (!STATE.enabled) return;
+  // Checks the posts that `roots` belong to or contain, and nothing else.
+  function scan(roots) {
     const sel = window.TTASelectors;
     if (!sel) return;
+    const ads = new Set();
+    const posts = new Set();
+    const marked = new Set();
+    for (const root of roots) {
+      for (const host of sel.findPromotedContainers(root)) ads.add(host);
+      for (const post of sel.findPostArticles(root)) posts.add(post);
+      const around = root.closest?.('.tta-ad-blocked');
+      if (around) marked.add(around);
+      for (const ad of root.querySelectorAll('.tta-ad-blocked')) marked.add(ad);
+    }
+    for (const post of posts) if (!ads.has(post) && sel.isPromotedPost(post)) ads.add(post);
+    for (const node of marked) {
+      if (ads.has(node) || sel.isPromotedPost(node)) continue;
+      // X reused the element for something that is not an ad: bring it back.
+      counted.delete(node);
+      unmark(node);
+    }
     let newCount = 0;
-    for (const article of sel.findPostArticles(document)) {
-      if (sel.isPromotedPost(article) && processAd(article)) newCount++;
-    }
-    for (const host of sel.findPromotedContainers(document)) {
-      if (processAd(host)) newCount++;
-    }
+    for (const ad of ads) if (processAd(ad)) newCount++;
     if (newCount > 0) {
       updateCounter();
       saveStats();
     }
   }
 
-  function debounce(fn, wait) {
-    let timer = null;
-    return (...args) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => fn(...args), wait);
-    };
+  function scanPage() {
+    for (const ad of markedAds()) applyMode(ad); // the mode may have changed
+    scan([document]);
   }
 
-  function observe() {
-    const mo = new MutationObserver(() => scanAndBlock());
-    mo.observe(document.body, { childList: true, subtree: true });
-    setInterval(scanAndBlock, 1200);
-    setInterval(() => {
-      if (STATE.panelVisible) ensurePanel();
-    }, 4000);
-    window.addEventListener('load', () => setTimeout(scanAndBlock, 1200));
-    window.addEventListener(
-      'scroll',
-      debounce(() => scanAndBlock(), 300),
-    );
+  // Changed nodes wait here for the next frame. That is the whole debounce: a burst of
+  // mutations costs one pass, and an ad is normally hidden before it is painted.
+  const changed = new Set();
+  let frame = 0;
+
+  function requestScan(node) {
+    if (changed.size >= MAX_CHANGED) {
+      changed.clear();
+      changed.add(document);
+    }
+    changed.add(node);
+    if (!frame) frame = requestAnimationFrame(flush);
+  }
+
+  function flush() {
+    frame = 0;
+    const roots = changed.has(document) ? [document] : [...changed].filter(n => n.isConnected);
+    changed.clear();
+    scan(roots);
+    if (STATE.panelVisible && !STATE.panelEl?.isConnected) ensurePanel();
+  }
+
+  function onMutations(records) {
+    for (const { target, addedNodes } of records) {
+      // A change inside a post re-checks that post: its label may arrive late.
+      if (target.closest('article')) requestScan(target);
+      else for (const n of addedNodes) if (n.nodeType === Node.ELEMENT_NODE) requestScan(n);
+    }
+  }
+
+  let watching = null; // AbortController of everything that runs while the blocker is on
+
+  function start() {
+    scanPage();
+    if (watching) return;
+    watching = new AbortController();
+    const { signal } = watching;
+    const observer = new MutationObserver(onMutations);
+    observer.observe(document.body, { childList: true, subtree: true });
+    signal.addEventListener('abort', () => observer.disconnect());
+    const onNavigate = () => requestScan(document);
+    window.addEventListener('popstate', onNavigate, { signal });
+    window.navigation?.addEventListener('navigatesuccess', onNavigate, { signal });
+  }
+
+  function stop() {
+    watching?.abort();
+    watching = null;
+    window.cancelAnimationFrame(frame);
+    frame = 0;
+    changed.clear();
+    markedAds().forEach(unmark);
+  }
+
+  function setEnabled(enabled) {
+    STATE.enabled = enabled;
+    updateCounter();
+    saveSettings();
+    if (enabled) start();
+    else stop();
   }
 
   function handleMessage(msg, sendResponse) {
     switch (msg.name) {
       case 'TOGGLE_ENABLED':
-        STATE.enabled = Boolean(msg.enabled);
-        saveSettings();
-        if (!STATE.enabled) unmarkAll();
-        else scanAndBlock();
+        setEnabled(Boolean(msg.enabled));
         sendResponse?.({ ok: true });
         return true;
       case 'TOGGLE_PANEL':
@@ -288,7 +330,7 @@
           STATE.removeCompletely = msg.removeCompletely;
         if (typeof msg.chillMode === 'boolean') STATE.chillMode = msg.chillMode;
         saveSettings();
-        if (STATE.enabled) scanAndBlock();
+        if (STATE.enabled) scanPage();
         sendResponse?.({ ok: true });
         return true;
       case 'GET_STATS':
@@ -304,8 +346,8 @@
         });
         return true;
       case 'FORCE_REFRESH':
-        unmarkAll();
-        if (STATE.enabled) scanAndBlock();
+        markedAds().forEach(unmark);
+        if (STATE.enabled) scanPage();
         sendResponse?.({ ok: true });
         return true;
       default:
@@ -327,8 +369,7 @@
     ensureStyles();
     await loadSettings();
     if (STATE.panelVisible) ensurePanel();
-    scanAndBlock();
-    observe();
+    if (STATE.enabled) start();
     setupMessageBridge();
     log('ready');
   }

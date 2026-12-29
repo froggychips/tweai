@@ -14,6 +14,9 @@ const CONTENT = read('content_script.js');
  * @param {(msg: any) => any} [opts.onMessage]  background stub; may return a Promise
  * @param {(msg: any, port: {post: (m: any) => void, disconnected: boolean}) => any} [opts.onStream]
  *   stub for the 'tta-stream' port; by default answers from onMessage as a single chunk
+ * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
+ *   chrome.i18n.detectLanguage; not confident by default
+ * @param {(key: string) => string} [opts.getMessage]  chrome.i18n.getMessage
  */
 export function loadContentScript(body, opts = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><html><body>${body}</body></html>`, {
@@ -31,6 +34,36 @@ export function loadContentScript(body, opts = {}) {
       this.textContent = v;
     },
   });
+  // jsdom has no editing: just enough of it for ttaInsertText. Like in the browser,
+  // execCommand types into the focused field and changes the nodes of a rich editor.
+  Object.defineProperty(window.HTMLElement.prototype, 'isContentEditable', {
+    get() {
+      return Boolean(this.closest('[contenteditable="true"]'));
+    },
+  });
+  window.DataTransfer = class {
+    #data = {};
+    setData(type, value) {
+      this.#data[type] = value;
+    }
+    getData(type) {
+      return this.#data[type] || '';
+    }
+  };
+  window.ClipboardEvent = class extends window.Event {
+    constructor(type, init) {
+      super(type, init);
+      this.clipboardData = init?.clipboardData ?? null;
+    }
+  };
+  window.document.execCommand = (command, _ui, text) => {
+    const el = window.document.activeElement;
+    if (command !== 'insertText') return false;
+    if (el.isContentEditable) el.append(text);
+    else if ('value' in el) el.value += text;
+    else return false;
+    return true;
+  };
   const observed = [];
   window.IntersectionObserver = class {
     constructor(cb) {
@@ -122,7 +155,11 @@ export function loadContentScript(body, opts = {}) {
         },
       },
     },
-    i18n: { getMessage: () => '' },
+    i18n: {
+      getMessage: opts.getMessage || (() => ''),
+      detectLanguage: (text, cb) =>
+        cb(opts.detect ? opts.detect(text) : { isReliable: false, languages: [] }),
+    },
   };
   window.eval(SELECTORS);
   window.eval(CONTENT);
@@ -139,11 +176,30 @@ export function loadContentScript(body, opts = {}) {
   };
 }
 
-export const tweet = ({ handle = 'alice', text = 'Hello world', extra = '', social = '' } = {}) => `
+// What Chromium does to a content script whose extension was updated, reloaded or removed:
+// runtime.id disappears, every chrome.* call throws.
+export function orphan(env) {
+  const dead = () => {
+    throw new Error('Extension context invalidated.');
+  };
+  const { chrome } = env.window;
+  chrome.runtime.id = undefined;
+  Object.assign(chrome.runtime, { sendMessage: dead, connect: dead });
+  Object.assign(chrome.i18n, { getMessage: dead, detectLanguage: dead });
+  Object.assign(chrome.storage.local, { get: dead, set: dead, remove: dead });
+}
+
+export const tweet = ({
+  handle = 'alice',
+  text = 'Hello world',
+  extra = '',
+  social = '',
+  lang = 'en',
+} = {}) => `
   <article data-testid="tweet" role="article">
     ${social ? `<div data-testid="socialContext">${social}</div>` : ''}
     <div data-testid="User-Name"><a href="/${handle}">${handle}</a></div>
-    ${text ? `<div data-testid="tweetText" lang="en">${text}</div>` : ''}
+    ${text ? `<div data-testid="tweetText"${lang ? ` lang="${lang}"` : ''}>${text}</div>` : ''}
     ${extra}
     <button data-testid="reply"></button>
   </article>`;
@@ -196,7 +252,7 @@ export function loadScripts(files, opts = {}) {
   // "document is undefined"; only errors raised before close() are printed.
   let closed = false;
   const virtualConsole = new VirtualConsole();
-  virtualConsole.sendTo(console, { omitJSDOMErrors: true });
+  virtualConsole.forwardTo(console, { jsdomErrors: 'none' });
   virtualConsole.on('jsdomError', e => {
     if (!closed) console.error(e);
   });

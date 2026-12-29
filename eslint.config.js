@@ -59,6 +59,8 @@ export default [
         MutationObserver: 'readonly',
         IntersectionObserver: 'readonly',
         InputEvent: 'readonly',
+        ClipboardEvent: 'readonly',
+        DataTransfer: 'readonly',
         Event: 'readonly',
         CustomEvent: 'readonly',
         HTMLElement: 'readonly',
