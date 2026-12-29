@@ -453,6 +453,53 @@
   border-color: var(--tta-accent-strong);
   background: var(--tta-accent-soft);
 }
+.tta-copy:disabled,
+.tta-copy:disabled:hover {
+  border-color: var(--tta-rule);
+  background: var(--tta-card-inner);
+  opacity: 0.45;
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+
+/* === Draft: edits, "show translation", status line === */
+.tta-reply-body:empty,
+.tta-reply-status:empty,
+.tta-draft-translation[hidden],
+.tta-draft-tools[hidden],
+.tta-draft-tools [hidden] {
+  display: none;
+}
+.tta-draft-translation {
+  margin-top: 6px;
+  padding: 2px 12px;
+  border-left: 2px solid var(--tta-accent-strong);
+  white-space: pre-wrap;
+  color: var(--tta-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tta-draft-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tta-reply-status {
+  margin-top: 8px;
+  color: var(--tta-font-color);
+  font-size: 12.5px;
+}
+/* In a DM the draft and its Stop button sit inside the prompt line */
+.tta-compose-line .tta-reply-out {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+.tta-compose-line .tta-stop {
+  order: 0;
+}
 
 /* === Streaming: Stop button + reply draft cards === */
 .tta-reply-ctl .btn:disabled {

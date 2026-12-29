@@ -110,6 +110,7 @@ test('Save writes settings to sync and API keys to local (secrets never sync by 
     'bgStyle',
     'persona',
     'dailyTokenBudget',
+    'replyLanguage',
     'mcpUrl',
     'mcpToken',
   ];

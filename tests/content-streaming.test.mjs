@@ -53,12 +53,6 @@ test('Stop closes the port and keeps the partial draft', async () => {
 
 test('N variants → N cards streamed independently; clicking one fills the draft used by Tweet', async () => {
   const env = loadContentScript(`<main>${tweet()}</main>`, {
-    onMessage: m =>
-      m.type === 'TTA_DETECT_LANGUAGE'
-        ? { ok: true, iso: 'de' }
-        : m.type === 'TTA_TRANSLATE_TWEET'
-          ? { ok: true, text: m.payload.text }
-          : undefined,
     onStream: (msg, p) => {
       p.post({ type: 'start', variants: 3 });
       p.post({ type: 'delta', index: 1, text: 'Second ' });
@@ -80,6 +74,8 @@ test('N variants → N cards streamed independently; clicking one fills the draf
   );
   assert.equal(cards[2].disabled, true);
   assert.equal(draftOf(env).textContent, '', 'nothing selected yet → empty draft');
+  const insert = env.document.querySelector('.tta-copy-reply');
+  assert.equal(insert.disabled, true, 'and nothing to insert');
   cards[1].click();
   assert.equal(draftOf(env).textContent, 'Second draft');
   assert.ok(cards[1].classList.contains('selected'));
@@ -88,19 +84,10 @@ test('N variants → N cards streamed independently; clicking one fills the draf
   assert.ok(!cards[1].classList.contains('selected'));
   cards[2].click();
   assert.equal(draftOf(env).textContent, 'First', 'failed card is not selectable');
-
-  // The Tweet button picks up the selected draft (translated to the tweet language first).
-  env.document.querySelector('.tta-copy-reply').click();
-  await env.tick(20);
-  assert.ok(
-    env.messages.some(
-      m =>
-        m.type === 'TTA_TRANSLATE_TWEET' && m.payload.text === 'First' && m.payload.target === 'de',
-    ),
-  );
+  assert.equal(insert.disabled, false);
 });
 
-test('✍️ custom prompt streams into the prompt box as a single variant', async () => {
+test('✍️ custom prompt streams into the draft as a single variant, the prompt stays', async () => {
   let port;
   const env = loadContentScript(`<main>${tweet()}</main>`, {
     onStream: (msg, p) => {
@@ -118,8 +105,10 @@ test('✍️ custom prompt streams into the prompt box as a single variant', asy
   input.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'Enter' }));
   await env.tick(20);
   assert.equal(port.posted[0].variants, 1);
-  assert.match(port.posted[0].payload.context, /USER_PROMPT:\nagree politely/);
-  assert.equal(input.value, 'Sure, why not');
+  assert.equal(port.posted[0].payload.instruction, 'agree politely');
+  assert.equal(port.posted[0].payload.context, '', 'the prompt is not passed off as context');
+  assert.equal(draftOf(env).textContent, 'Sure, why not');
+  assert.equal(input.value, 'agree politely');
 });
 
 test('port closed without end (service worker restart) → error shown, controls reset', async () => {

@@ -950,6 +950,19 @@
               More than one: pick the best draft. Each draft is a separate AI call and counts toward
               the daily limit.
             </div>
+            <label>
+              <span data-i18n="label_reply_language">Reply language</span>
+              <select id="replyLanguage">
+                <option value="tweet" data-i18n="reply_language_tweet">Same as the tweet</option>
+                <option value="mine" data-i18n="reply_language_mine">
+                  Mine, translated on insert
+                </option>
+              </select>
+            </label>
+            <div class="hint" style="padding-left: 2px" data-i18n="reply_language_hint">
+              “Mine” uses your translation language: you read the draft, X gets it in the tweet's
+              language.
+            </div>
           </div>
         </div>
 
