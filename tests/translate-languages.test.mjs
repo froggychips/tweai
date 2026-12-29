@@ -145,6 +145,58 @@ test('a failed translation says why and leaves 🌐 to retry', async () => {
   assert.equal(env.text(0), 'T:hello');
 });
 
+test('translations are cached under the real language, not "auto"', async () => {
+  const env = await timeline([{ text: 'hello', lang: 'en' }], { targetLanguage: 'auto' });
+  assert.deepEqual(
+    Object.keys(env.localData).filter(k => k.startsWith('tta:tr:')),
+    ['tta:tr:ru:hello'],
+  );
+  const { payload } = env.messages.find(m => m.type === 'TTA_TRANSLATE_TWEET');
+  assert.deepEqual({ ...payload }, { text: 'hello', target: 'ru', lang: 'en' });
+});
+
+test('long posts with the same opening get their own translations', async () => {
+  const opening = 'a'.repeat(600);
+  const env = await timeline(
+    [
+      { text: opening + ' first', lang: 'en' },
+      { text: opening + ' other', lang: 'en' },
+    ],
+    {},
+  );
+  assert.equal(env.sent().length, 2);
+  assert.match(env.text(0), /first$/);
+  assert.match(env.text(1), /other$/);
+  const key = text => env.run(`translationKey('ru', ${JSON.stringify(text)})`);
+  assert.notEqual(key(opening + ' first'), key(opening + ' other'));
+  assert.equal(key('a'.repeat(512)), 'tta:tr:ru:' + 'a'.repeat(512)); // older entries stay valid
+});
+
+test("X's language tag outranks Chrome's guess about a close language", async () => {
+  const detect = () => ({ isReliable: true, languages: [{ language: 'ru' }] });
+  const respond = () => ({ json: { choices: [{ message: { content: 'перевод' } }] } });
+  const ask = lang =>
+    loadBackground({ sync: { apiKey: 'k' }, detect, respond }).send({
+      type: 'TTA_TRANSLATE_TWEET',
+      payload: { text: 'Добрий ранок', target: 'ru', lang },
+    });
+  assert.equal((await ask('uk')).text, 'перевод');
+  assert.equal((await ask('ru')).skipped, true); // both agree
+  assert.equal((await ask(null)).skipped, true); // X named no language: Chrome decides
+});
+
+test('Filipino browser language does not turn into Finnish', async () => {
+  const bg = loadBackground({
+    uiLang: 'fil',
+    sync: { apiKey: 'k' },
+    detect: () => ({ isReliable: true, languages: [{ language: 'fil' }] }),
+  });
+  const r = await bg.send({ type: 'TTA_TRANSLATE_TWEET', payload: { text: 'Magandang umaga' } });
+  assert.equal(r.target, 'tl');
+  assert.equal(r.skipped, true);
+  assert.equal(loadContentScript('<main></main>').run("langCode('fil-PH')"), 'tl');
+});
+
 test('auto-translate off: every post waits for 🌐', async () => {
   const env = await timeline(POSTS, { autoTranslateTweets: false, autoTranslateLangs: ['th'] });
   assert.deepEqual(env.sent(), []);

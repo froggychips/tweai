@@ -1261,9 +1261,16 @@ const getUiLanguage = () => {
     return 'en';
   }
 };
+// 'pt-BR' → 'pt'. Same aliases as langCode() in content_script.js; Filipino is 'fil' in
+// Chrome, and cutting it to two letters would make it Finnish.
+const LANG_ALIASES = { iw: 'he', in: 'id', fil: 'tl' };
+const primaryLang = tag => {
+  const code = tag.toLowerCase().split(/[-_]/)[0];
+  return LANG_ALIASES[code] || code;
+};
 const resolveTarget = prefs => {
   const t = prefs.targetLanguage || 'auto';
-  return t === 'auto' ? (getUiLanguage() || 'en').slice(0, 2) : t;
+  return t === 'auto' ? primaryLang(getUiLanguage()) : t;
 };
 
 // Free local language detection (CLD in Chrome). Returns ISO 639-1
@@ -1273,7 +1280,7 @@ function detectLanguageLocal(text) {
     try {
       chrome.i18n.detectLanguage(text, r => {
         const top = r?.languages?.[0];
-        resolve(r?.isReliable && top?.language ? top.language.slice(0, 2).toLowerCase() : null);
+        resolve(r?.isReliable && top?.language ? primaryLang(top.language) : null);
       });
     } catch {
       resolve(null);
@@ -1541,8 +1548,10 @@ const handlers = {
     const finalTarget = target === 'auto' ? resolveTarget(prefs) : target;
     // Tweet is already in the target language — don't spend an AI call. Detection is local;
     // previously there was a redundant second AI call here for every translation.
+    // X's own tag, if any, must agree: Chrome mixes up close languages (Ukrainian → Russian).
     const detected = (await detectLanguageLocal(msg.payload.text)) || 'und';
-    if (detected === finalTarget) {
+    const tagged = msg.payload.lang || finalTarget;
+    if (detected === finalTarget && tagged === finalTarget) {
       return { ok: true, text: msg.payload.text, target: finalTarget, detected, skipped: true };
     }
     const text = await translateText(msg.payload.text, finalTarget, prefs);

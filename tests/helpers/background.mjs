@@ -57,6 +57,7 @@ function makeArea(data, quota, runtime) {
  *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted;
  *   pending: no response at all until the request is aborted (then fetch rejects)
  * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
+ * @param {string} [opts.uiLang]  browser language, 'en' by default
  * @param {object[]} [opts.tabs]
  */
 export function loadBackground(opts = {}) {
@@ -104,7 +105,7 @@ export function loadBackground(opts = {}) {
     },
     alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
     i18n: {
-      getUILanguage: () => 'en',
+      getUILanguage: () => opts.uiLang || 'en',
       getMessage: () => '',
       detectLanguage: (text, cb) =>
         cb((opts.detect || (() => ({ isReliable: false, languages: [] })))(text)),
