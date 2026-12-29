@@ -307,6 +307,17 @@ const CACHE_MAX = 2000;
 const CACHE_PRUNE_EVERY = 100;
 let cacheWrites = 0;
 
+const CACHE_KEY_TEXT = 512;
+function translationKey(target, text) {
+  const key = CACHE_PREFIX + target + ':' + text.slice(0, CACHE_KEY_TEXT);
+  if (text.length <= CACHE_KEY_TEXT) return key;
+  // Long posts may share an opening: tell them apart by a hash of the rest.
+  let hash = 0;
+  for (let i = CACHE_KEY_TEXT; i < text.length; i++)
+    hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${key}:${text.length}:${hash}`;
+}
+
 const cacheGet = key =>
   new Promise(res =>
     chrome.storage.local.get([key], o => {
@@ -620,13 +631,13 @@ document.addEventListener(
 
 // ISO 639-1 code from a language tag, or null. X tags posts that have no language
 // (media, links or hashtags only) with three-letter codes: und, zxx, qme, qht, qam, art.
-const LEGACY_LANG_CODES = { iw: 'he', in: 'id' };
+const LANG_ALIASES = { iw: 'he', in: 'id', fil: 'tl' };
 function langCode(tag) {
-  const code = String(tag || '')
+  const primary = String(tag || '')
     .toLowerCase()
     .split(/[-_]/)[0];
-  if (!/^[a-z]{2}$/.test(code)) return null;
-  return LEGACY_LANG_CODES[code] || code;
+  const code = LANG_ALIASES[primary] || primary;
+  return /^[a-z]{2}$/.test(code) ? code : null;
 }
 
 // The language X detected for the post (`lang` on the text node), or null if unknown.
@@ -683,10 +694,10 @@ function withTranslateSlot(fn) {
   });
 }
 
-function requestTranslation(key, text, target) {
+function requestTranslation(key, text, target, lang) {
   if (translateInflight.has(key)) return translateInflight.get(key);
   const p = withTranslateSlot(() =>
-    chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target } }),
+    chrome.runtime.sendMessage({ type: 'TTA_TRANSLATE_TWEET', payload: { text, target, lang } }),
   ).finally(() => translateInflight.delete(key));
   translateInflight.set(key, p);
   return p;
@@ -699,9 +710,10 @@ function offerManualTranslate(block, text = '—') {
   block.querySelector('[data-tta-translation]').textContent = text;
 }
 
-async function runTranslate(block, text, target, { manual = false } = {}) {
+// lang — the post language according to X, if it named one.
+async function runTranslate(block, text, target, { lang = null, manual = false } = {}) {
   const transEl = block.querySelector('[data-tta-translation]');
-  const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
+  const key = translationKey(target, text);
   const cached = await cacheGet(key);
   if (cached) {
     transEl.textContent = cached + ' ' + t('cs_cached', '(cached)');
@@ -709,7 +721,7 @@ async function runTranslate(block, text, target, { manual = false } = {}) {
   }
   transEl.textContent = t('cs_translating', 'Translating…');
   try {
-    const r = await requestTranslation(key, text, target);
+    const r = await requestTranslation(key, text, target, lang);
     if (r?.ok && r.skipped) {
       // Already in the target language. A click still deserves an answer.
       offerManualTranslate(
@@ -852,8 +864,10 @@ async function attachToTweet(article) {
   }
   const { prefs, uiLang } = await getPrefs();
   if (orphaned()) return;
-  const defaultIso = prefs?.targetLanguage || 'auto';
-  const target = langCode(defaultIso === 'auto' ? uiLang : defaultIso);
+  // The real language, not 'auto': translations are cached per language, and the browser
+  // language can change.
+  const targetPref = prefs?.targetLanguage || 'auto';
+  const target = langCode(targetPref === 'auto' ? uiLang : targetPref) || targetPref;
   const lang = tweetLang(article);
   const auto = !!prefs?.autoTranslateTweets && wantsAutoTranslate(lang, target, prefs);
 
@@ -876,7 +890,7 @@ async function attachToTweet(article) {
   }
 
   translateBtn.addEventListener('click', () =>
-    runTranslate(block, txt, defaultIso, { manual: true }),
+    runTranslate(block, txt, target, { lang, manual: true }),
   );
   if (auto) {
     const io = new IntersectionObserver(
@@ -887,7 +901,7 @@ async function attachToTweet(article) {
         // X did not name the language: ask Chrome before paying for a translation.
         if (!lang && !wantsAutoTranslate(await detectLangLocal(txt), target, prefs))
           return offerManualTranslate(block);
-        runTranslate(block, txt, defaultIso);
+        runTranslate(block, txt, target, { lang });
       },
       { threshold: 0.1 },
     );
