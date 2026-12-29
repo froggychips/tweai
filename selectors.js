@@ -336,22 +336,59 @@
   const hrefOf = a => a.getAttribute('href') || '';
   const allLinks = () => $$(document, 'a[role="link"], a');
 
-  // Handle and display name of the profile owner. The handle comes from the
-  // URL: it identifies the page and does not depend on X's markup.
-  function findProfileHeader() {
-    const parts = (location.pathname || '/').split('/').filter(Boolean);
-    const handle = (parts[0] || '').replace(/^@+/, '');
+  // X's new web client has no testids: its profile header is the block that sizes the avatar.
+  const PROFILE_HEADER = '[class*="--profile-avatar-size:"]';
+  // Places that show other people: the viewer's own menu, hover cards, suggestions, posts.
+  // Links, pictures and bios found there do not describe the profile owner.
+  const OTHER_PEOPLE =
+    'nav, aside, article, [role="banner"], [role="tablist"], [data-testid="HoverCard"], ' +
+    '[data-testid="UserCell"], [data-testid="sidebarColumn"]';
+  const isOwnersPart = el => !el.closest(OTHER_PEOPLE);
+
+  // The owner's handle in X's own spelling when the header on the page belongs to
+  // `handle`, else null. On an in-app navigation X changes the URL first and redraws
+  // the header later: until then the page still shows the previous profile.
+  function profileOwner(handle) {
+    const same = name => name.toLowerCase() === handle.toLowerCase();
+    const userName = $(document, '[data-testid="UserName"]');
+    // "@handle" is the last such line: a display name may look like a handle too.
+    const shown = userName
+      ? $$(userName, '*')
+          .map(textOf)
+          .filter(t => /^@\w{1,20}$/.test(t))
+          .pop()
+      : null;
+    if (shown) return same(shown.slice(1)) ? shown.slice(1) : null;
+
+    // No "@handle" to read: go by the links to the owner's photo and follower lists.
+    const area = [PROFILE_HEADER, 'main', 'body'].find(sel => $(document, sel));
+    for (const a of $$(document, `${area} a[href]`)) {
+      const [, name] =
+        hrefOf(a).match(/\/(\w{1,20})\/(?:photo|following|followers|verified_followers)$/) || [];
+      if (name && same(name) && isOwnersPart(a)) return name;
+    }
+    return null;
+  }
+
+  // Handle and display name of the profile owner. The handle comes from the URL, which
+  // identifies the page whatever X's markup is; the header only corrects its letter case.
+  function findProfileHeader(handle) {
+    const fromUrl = (location.pathname || '/').split('/').filter(Boolean)[0] || '';
+    const wanted = handle || fromUrl.replace(/^@+/, '');
     let name = textOf($(document, '[data-testid="UserName"] div[dir="ltr"] span'));
     if (name) {
       record('profileName', 'l1');
     } else if (
-      (name = textOf($(document, '[data-testid="UserName"] span, h1, [role="heading"]')))
+      (name = textOf(
+        $(document, `${PROFILE_HEADER} h1`) ||
+          $(document, '[data-testid="UserName"] span, h1, [role="heading"]'),
+      ))
     ) {
       record('profileName', 'l2');
     } else {
       record('profileName', 'miss');
     }
-    return { name, handle };
+    return { name, handle: profileOwner(wanted) || wanted };
   }
 
   // Followers link in the profile header (its text carries the count).
@@ -372,7 +409,7 @@
       record('followersLink', 'l2');
       return el;
     }
-    el = links.find(a => /followers/i.test(textOf(a)));
+    el = links.find(a => /followers/i.test(textOf(a)) && isOwnersPart(a));
     if (el) {
       record('followersLink', 'l3');
       return el;
@@ -395,7 +432,7 @@
       record('followingLink', 'l2');
       return el;
     }
-    el = links.find(a => /following/i.test(textOf(a)));
+    el = links.find(a => /following/i.test(textOf(a)) && isOwnersPart(a));
     if (el) {
       record('followingLink', 'l3');
       return el;
@@ -404,9 +441,10 @@
     return null;
   }
 
-  // Profile avatar <img>.
+  // Profile avatar <img>. X tags every avatar with its owner's handle, and the first
+  // one on the page is usually the viewer's own.
   function findProfileAvatar(handle) {
-    let el = $(document, '[data-testid^="UserAvatar-Container-"] img');
+    let el = $$(document, `[data-testid="UserAvatar-Container-${handle}"] img`).find(isOwnersPart);
     if (el) {
       record('profileAvatar', 'l1');
       return el;
@@ -416,7 +454,9 @@
       record('profileAvatar', 'l2');
       return el;
     }
-    el = $(document, 'img[src*="pbs.twimg.com/profile_images/"]');
+    el = $$(document, 'img[src*="pbs.twimg.com/profile_images/"]').find(
+      img => isOwnersPart(img) && !img.closest('[data-testid^="UserAvatar-Container-"]'),
+    );
     if (el) {
       record('profileAvatar', 'l3');
       return el;
@@ -429,7 +469,7 @@
   // purpose: the bio has no ARIA hook, and a structural guess would feed random
   // page text into the AI context. The MCP gateway fills the gap on a miss.
   function findProfileBio() {
-    const el = $(document, '[data-testid="UserDescription"]');
+    const el = $$(document, '[data-testid="UserDescription"]').find(isOwnersPart);
     if (!el) {
       record('profileBio', 'miss');
       return null;
@@ -442,14 +482,13 @@
     );
   }
 
-  // Readiness probe polled while the profile renders. Not recorded: it runs on
-  // every mutation and would drown the health counters in expected misses.
+  // Readiness probe polled while the profile renders: does the header on the page belong
+  // to `handle`, and are the follower links there? Not recorded: it runs many times and
+  // would drown the health counters in expected misses.
   function isProfileHeaderReady(handle) {
-    const counts = `a[href="/${handle}/following"], a[href="/${handle}/verified_followers"], a[href="/${handle}/followers"]`;
-    return {
-      name: Boolean($(document, '[data-testid="UserName"]')),
-      counts: Boolean($(document, counts)),
-    };
+    const owner = profileOwner(handle);
+    const counts = `a[href="/${owner}/following"], a[href="/${owner}/verified_followers"], a[href="/${owner}/followers"]`;
+    return { owner: Boolean(owner), counts: Boolean(owner && $(document, counts)) };
   }
 
   window.TTASelectors = {

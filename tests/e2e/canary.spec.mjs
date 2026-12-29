@@ -127,6 +127,34 @@ for (const [pageName, spec] of Object.entries(PAGES)) {
   }
 }
 
+test('in-app navigation: profile data follows the profile on the page', async ({ context, sw }) => {
+  const { page } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(page.locator('article .tta-translation')).toHaveCount(3);
+  const stored = () =>
+    sw.evaluate(async () => (await chrome.storage.local.get('profileData')).profileData);
+  // X calls pushState() in the page's own world and draws the profile later.
+  await page.evaluate(() => history.pushState({}, '', '/grace_dev'));
+  await page.waitForTimeout(300);
+  expect(await stored()).toBeUndefined();
+  const [main] = fs
+    .readFileSync(FIXTURES + PAGES.profile.file, 'utf8')
+    .match(/<main[\s\S]*<\/main>/);
+  await page.evaluate(html => {
+    document.querySelector('main').outerHTML = html;
+  }, main);
+  await expect.poll(stored).toMatchObject({
+    username: 'grace_dev',
+    name: 'Grace',
+    followers: 12400,
+    following: 412,
+    bio: 'Building browser things. Opinions are cached for 5 minutes.',
+  });
+  // The next profile's URL over the same page: nothing of Grace's goes under that handle.
+  await page.evaluate(() => history.pushState({}, '', '/ada_ships'));
+  await page.waitForTimeout(300);
+  expect((await stored()).username).toBe('grace_dev');
+});
+
 test('ad blocker: hides ads added to the timeline, leaves ordinary posts alone', async ({
   context,
   sw,

@@ -263,6 +263,19 @@ test('findProfileHeader: miss returns an empty name', () => {
   env.close();
 });
 
+test("findProfileHeader: the handle in X's own spelling; heading of X's new client (l2)", () => {
+  const { env, S, levelOf } = setup(
+    `<h1>Home</h1>
+     <div class="@container px-4 [--profile-avatar-size:clamp(48px,25cqw,136px)]">
+       <a href="/NASA/photo"><img alt=""></a><h1>NASA Agency</h1><span>@NASA</span>
+     </div>`,
+    'https://x.com/nasa',
+  );
+  assert.deepEqual({ ...S.findProfileHeader() }, { name: 'NASA Agency', handle: 'NASA' });
+  assert.equal(levelOf('profileName'), 'l2');
+  env.close();
+});
+
 const header = inner => `<div data-testid="UserProfileHeader_Items">${inner}</div>`;
 
 test('findFollowersLink: header item (l1), verified_followers preferred by document order', () => {
@@ -330,6 +343,24 @@ test('findProfileAvatar: testid (l1) → photo link (l2) → profile_images src 
   env.close();
 });
 
+test("profile lookups skip other people's avatars, counts and bios", () => {
+  const img = (id, handle) =>
+    `<div data-testid="UserAvatar-Container-${handle}"><img id="${id}" src="https://pbs.twimg.com/profile_images/${id}.jpg"></div>`;
+  const viewer = `<header role="banner">${img('viewer', 'me')}</header>`;
+  const hoverCard = `<div data-testid="HoverCard">${img('hover', 'bob')}
+    <div data-testid="UserDescription">Bob's bio</div>
+    <a href="/bob/verified_followers">9M Followers</a><a href="/bob/following">1 Following</a></div>`;
+  let { env, S } = setup(viewer + hoverCard + img('own', 'alice'));
+  assert.equal(S.findProfileAvatar('alice').id, 'own');
+  env.close();
+  ({ env, S } = setup(viewer + hoverCard));
+  assert.equal(S.findProfileAvatar('alice'), null);
+  assert.equal(S.findProfileBio(), null);
+  assert.equal(S.findFollowersLink('alice'), null);
+  assert.equal(S.findFollowingLink('alice'), null);
+  env.close();
+});
+
 test('findProfileBio: testid text without "View more" (l1); no structural guess (miss)', () => {
   let { env, S, levelOf } = setup(
     '<div data-testid="UserDescription">Builds things.  View more</div>',
@@ -343,10 +374,53 @@ test('findProfileBio: testid text without "View more" (l1); no structural guess 
   env.close();
 });
 
-test('isProfileHeaderReady is not recorded in selector health', () => {
-  const { env, S } = setup('<div data-testid="UserName"></div><a href="/alice/following">1</a>');
-  assert.deepEqual({ ...S.isProfileHeaderReady('alice') }, { name: true, counts: true });
-  assert.deepEqual({ ...S.isProfileHeaderReady('bob') }, { name: true, counts: false });
-  assert.deepEqual(Object.keys(S._getHealth()), []);
-  env.close();
+test('isProfileHeaderReady: whose header is on the page, without selector health records', () => {
+  const userName = (name, handle) =>
+    `<div data-testid="UserName"><div dir="ltr"><span>${name}</span></div><div><span>${handle}</span></div></div>`;
+  const cases = [
+    // [what is on the page, page HTML, handle in the URL, owner, counts]
+    ['own header', userName('Alice', '@alice'), 'alice', true, false],
+    ['own header, other letter case', userName('Alice', '@Alice'), 'aLICE', true, false],
+    ['previous profile', userName('Alice', '@alice'), 'bob', false, false],
+    ['display name that looks like a handle', userName('@bob', '@alice'), 'bob', false, false],
+    ['the same for its real owner', userName('@bob', '@alice'), 'alice', true, false],
+    [
+      'previous profile, hover card of the next one',
+      userName('Alice', '@alice') +
+        '<div data-testid="HoverCard"><a href="/bob/following">1</a></div>',
+      'bob',
+      false,
+      false,
+    ],
+    ['no testid text: own links', '<a href="/alice/following">1</a>', 'alice', true, true],
+    ['no testid text: links of others', '<a href="/alice/following">1</a>', 'bob', false, false],
+    [
+      'no testid text: a mention is not a header',
+      '<a href="/bob">@bob</a><a href="/alice/photo"></a>',
+      'bob',
+      false,
+      false,
+    ],
+    [
+      'hover card on another page',
+      '<main><article></article></main><div><a href="/bob/following">1</a></div>',
+      'bob',
+      false,
+      false,
+    ],
+    [
+      'tabs of a follower list',
+      '<nav><div role="tablist"><a href="/bob/followers">Followers</a></div></nav>',
+      'bob',
+      false,
+      false,
+    ],
+    ['nothing yet', '', 'alice', false, false],
+  ];
+  for (const [what, body, handle, owner, counts] of cases) {
+    const { env, S } = setup(body);
+    assert.deepEqual({ ...S.isProfileHeaderReady(handle) }, { owner, counts }, what);
+    assert.deepEqual(Object.keys(S._getHealth()), [], what);
+    env.close();
+  }
 });
