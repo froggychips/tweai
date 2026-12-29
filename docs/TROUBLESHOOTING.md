@@ -9,7 +9,7 @@ If TweAI suddenly stops working, walk through these in order. Most issues fall i
 Reading the result:
 
 - ✅ passed, ❌ failed, ⚠️ warning. On some systems the emoji render as empty boxes — the line colour still tells you: green = passed.
-- `⚠️ X / Twitter tab — no open x.com tab` is not an error: open x.com (timeline loaded) in any tab and run the check again to test page selectors.
+- `⚠️ X / Twitter tab — no x.com tab, or Chrome has put it to sleep` is not an error: open x.com (timeline loaded) in any tab and run the check again to test page selectors.
 - `❌ <Provider> key configured` means a task is routed to a provider without a key. Add the key or change **Who does what**.
 
 ## TweAI's buttons don't appear on x.com
