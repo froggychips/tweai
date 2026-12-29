@@ -17,12 +17,13 @@ const OWN_PROFILE = FOREIGN_PROFILE.replaceAll('/tweai_canary', '/grace_dev');
 const OPTIONS_PAGE = { id: 'self', url: 'chrome-extension://self/options.html' };
 const OPTIONS_TAB = { id: 1, windowId: 10, active: true, url: 'chrome://extensions/' };
 
-const post = ({ id, handle = 'grace_dev', text = `Post ${id}`, body, extra = '' }) => `
+const post = ({ id, handle = 'grace_dev', text = `Post ${id}`, body, header = '', extra = '' }) => `
   <div data-testid="cellInnerDiv"><article role="article" data-testid="tweet">
     <div data-testid="User-Name">
       <a href="/${handle}" role="link">${handle}</a>
       <a href="/${handle}/status/${id}" role="link"><time>1h</time></a>
     </div>
+    ${header}
     ${body ?? `<div lang="en" dir="auto" data-testid="tweetText"><span>${text}</span></div>`}
     ${extra}
   </article></div>`;
@@ -250,7 +251,7 @@ test('only the owner’s own words: no reposts, ads, quoted text or TweAI blocks
         extra:
           '<div data-testid="socialContext">You reposted</div><div role="link"><a href="/grace_dev/status/9/photo/1"></a></div>',
       }),
-      post({ id: 3, text: 'My promoted post', extra: '<div><span>Ad</span></div>' }),
+      post({ id: 3, text: 'My promoted post', header: '<div><span>Ad</span></div>' }),
       post({ id: 4, text: 'My comment', extra: quoted }),
       post({ id: 5, body: quoted }),
       post({
