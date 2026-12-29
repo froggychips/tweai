@@ -451,9 +451,10 @@ const SECRET_PREF_KEYS = [
 // === Token usage and cost ===================================================
 //
 // One record per day in chrome.storage.local, 'usage:2026-12-29':
-//   { input, output, calls, models: { 'openai:gpt-6-luna': { input, output, calls, usd? } } }
-// The daily limit counts the top-level numbers. `usd` is a cost known for certain
-// (see knownUsd); the rest is estimated from prices when shown. Older records have no `models`.
+//   { input, output, calls, models: { 'openai:gpt-6-luna': { input, output, calls, exact? } } }
+// The daily limit counts the top-level numbers. `exact: { input, output, usd }` is the part
+// whose cost is known for certain (see knownUsd); the rest is estimated from prices when
+// shown. Older records have no `models`.
 
 const USAGE_PREFIX = 'usage:';
 const USAGE_KEEP_DAYS = 90;
@@ -514,7 +515,14 @@ function addUsage(usage, provider, model, prefs) {
     const day = await getUsage();
     const key = `${provider}:${model}`;
     const next = plus(day.models?.[key]);
-    if (usd !== undefined) next.usd = (day.models?.[key]?.usd || 0) + usd;
+    const { exact } = day.models?.[key] || {};
+    if (usd !== undefined)
+      next.exact = {
+        input: (exact?.input || 0) + input,
+        output: (exact?.output || 0) + output,
+        usd: (exact?.usd || 0) + usd,
+      };
+    else if (exact) next.exact = exact;
     await areaCall(chrome.storage.local, 'set', {
       [todayKey()]: { ...plus(day), models: { ...day.models, [key]: next } },
     });
@@ -575,7 +583,7 @@ function usageByModel({ models = {}, ...rest }) {
 }
 
 // Totals for today, 7 and 30 days, and for each model over 30 days.
-// `unpriced` — tokens of models whose price is unknown.
+// `unpriced` — tokens whose cost is unknown; `exact` — nothing in the sum is an estimate.
 async function spendingReport(prefs) {
   const total = about => ({ ...about, input: 0, output: 0, calls: 0, usd: 0, unpriced: 0 });
   const periods = [1, 7, 30].map(days => total({ days }));
@@ -587,14 +595,18 @@ async function spendingReport(prefs) {
       const listPrice = MODEL_PRICES[key];
       const ownPrice = prefs.modelPrices[key];
       const price = ownPrice || listPrice;
-      const usd = r.usd ?? (price && (r.input * price[0] + r.output * price[1]) / 1e6);
-      models[key] ??= total({ key, listPrice, ownPrice, exact: r.usd !== undefined });
+      const exact = r.exact || { input: 0, output: 0, usd: 0 };
+      const input = r.input - exact.input;
+      const output = r.output - exact.output;
+      const estimate = price ? (input * price[0] + output * price[1]) / 1e6 : 0;
+      models[key] ??= total({ key, listPrice, ownPrice, exact: true });
+      if (input + output) models[key].exact = false;
       for (const sum of [models[key], ...periods.filter(p => daysAgo < p.days)]) {
         sum.input += r.input;
         sum.output += r.output;
         sum.calls += r.calls;
-        if (usd === undefined) sum.unpriced += r.input + r.output;
-        else sum.usd += usd;
+        sum.usd += exact.usd + estimate;
+        if (!price) sum.unpriced += input + output;
       }
     }
   }

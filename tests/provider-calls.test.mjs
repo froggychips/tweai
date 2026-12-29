@@ -164,7 +164,12 @@ test('Grok: reasoning tokens and the reported cost are counted', async () => {
   await bg.send(translate);
   await bg.send(explain);
   assert.deepEqual(usageToday(bg), {
-    'grok:grok-4.3': { input: 64, output: 206, calls: 2, usd: 0.0075512 },
+    'grok:grok-4.3': {
+      input: 64,
+      output: 206,
+      calls: 2,
+      exact: { input: 64, output: 206, usd: 0.0075512 },
+    },
   });
 });
 

@@ -104,6 +104,27 @@ test('Custom: the cost reported by OpenRouter, zero for a local server, unknown 
   assert.deepEqual(await spent('https://localhost.example/v1'), [0, 30]);
 });
 
+test('a cost reported for some calls only: the others are estimated or shown as unpriced', async () => {
+  const spent = async modelPrices => {
+    const costs = [0.5, undefined, 0.25, undefined];
+    const bg = loadBackground({
+      sync: {
+        customBaseUrl: 'https://openrouter.ai/api/v1',
+        customModel: 'm',
+        explainProvider: 'custom',
+        modelPrices,
+      },
+      respond: () =>
+        withUsage({ prompt_tokens: MILLION, completion_tokens: 0, cost: costs.shift() }),
+    });
+    for (let i = 0; i < 4; i++) await bg.send(explain);
+    const { periods, models } = await bg.send({ type: 'TTA_GET_USAGE' });
+    return [round(periods[0].usd), periods[0].unpriced, models[0].exact];
+  };
+  assert.deepEqual(await spent({}), [0.75, 2 * MILLION, false]);
+  assert.deepEqual(await spent({ 'custom:m': [1, 1] }), [2.75, 0, false]);
+});
+
 test('every default model and every model listed in the settings has a price', () => {
   const bg = loadBackground();
   const prices = bg.run('MODEL_PRICES');
