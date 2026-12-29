@@ -192,6 +192,24 @@ test('ad blocker: hides ads added to the timeline, leaves ordinary posts alone',
   for (const post of await ordinary.all()) await expect(post).toBeVisible();
   const { blockedAdsCount } = await sw.evaluate(() => chrome.storage.local.get('blockedAdsCount'));
   expect(blockedAdsCount).toBe(2);
+
+  // The other two modes hide the ad's content too, and switching off gives it back.
+  const send = msg =>
+    sw.evaluate(async msg => {
+      const [tab] = await chrome.tabs.query({ url: 'https://x.com/*' });
+      await chrome.tabs.sendMessage(tab.id, { type: 'TTA_ADBLOCK', ...msg });
+    }, msg);
+  const ad = page.locator('#labelled');
+  const text = ad.locator('[data-testid="tweetText"]');
+  await send({ name: 'UPDATE_SETTINGS', removeCompletely: false, chillMode: true });
+  await expect(ad.locator('.tta-cat-box')).toBeVisible();
+  await expect(text).toBeHidden();
+  await send({ name: 'UPDATE_SETTINGS', removeCompletely: false, chillMode: false });
+  await expect(ad).toBeVisible();
+  await expect(ad.locator('.tta-cat-box')).toHaveCount(0);
+  await expect(text).toBeHidden();
+  await send({ name: 'TOGGLE_ENABLED', enabled: false });
+  await expect(text).toBeVisible();
 });
 
 test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)', async ({

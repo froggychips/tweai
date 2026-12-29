@@ -118,7 +118,7 @@ test('stats: each ad is counted once and persisted', async () => {
   env.close();
 });
 
-test('chill mode: the ad is replaced with a cat picture', async () => {
+test('chill mode: a cat picture instead of the ad', async () => {
   const env = await setup({
     adBlockerEnabled: true,
     removeAdsCompletely: false,
@@ -127,7 +127,6 @@ test('chill mode: the ad is replaced with a cat picture', async () => {
   const ad = env.$('ad');
   assert.equal(ad.getAttribute('data-tta-mode'), 'chill');
   assert.ok(ad.classList.contains('tta-chill'));
-  assert.equal(ad.textContent.includes('Buy now'), false, 'ad content is gone');
   const img = ad.querySelector('.tta-cat-box img');
   assert.match(img.src, /^https:\/\/i\.pinimg\.com\//);
   assert.equal(img.alt, 'Cute cat');
@@ -135,12 +134,13 @@ test('chill mode: the ad is replaced with a cat picture', async () => {
   env.close();
 });
 
-test('placeholder mode: the ad is replaced with a text notice', async () => {
+test('placeholder mode: a text notice instead of the ad, drawn by the styles', async () => {
   const env = await setup({ adBlockerEnabled: true, removeAdsCompletely: false });
   const ad = env.$('ad');
   assert.equal(ad.getAttribute('data-tta-mode'), 'blocked');
-  assert.equal(ad.children.length, 1);
-  assert.equal(ad.textContent, 'THIS AD HAS BEEN BLOCKED');
+  assert.ok(ad.classList.contains('tta-ad-blocked'));
+  assert.equal(ad.classList.contains('tta-chill'), false);
+  assert.match(env.$('tta-adblock-styles').textContent, /content: 'THIS AD HAS BEEN BLOCKED'/);
   env.close();
 });
 
@@ -264,26 +264,26 @@ test('navigation: one full pass, with the Navigation API and with popstate', asy
 test('changing the mode redraws the ads already on the page', async () => {
   const env = await setupWatched({ adBlockerEnabled: true }, post('ad', '<span>Ad</span>'));
   const ad = env.$('ad');
+  const cats = () => ad.querySelectorAll('.tta-cat-box').length;
   const setMode = (removeCompletely, chillMode) =>
     env.send('UPDATE_SETTINGS', { removeCompletely, chillMode });
 
   await setMode(false, false);
   assert.equal(ad.style.display, '', 'the notice is visible');
-  assert.equal(ad.textContent, 'THIS AD HAS BEEN BLOCKED');
+  assert.equal(ad.getAttribute('data-tta-mode'), 'blocked');
 
   await setMode(false, true);
-  assert.ok(ad.querySelector('.tta-cat-box'));
+  assert.equal(cats(), 1);
 
   await setMode(false, false);
   assert.equal(ad.classList.contains('tta-chill'), false);
-  assert.equal(ad.textContent, 'THIS AD HAS BEEN BLOCKED');
+  assert.equal(cats(), 0);
 
   await setMode(false, true);
   await setMode(true, false);
   // .tta-chill sets display: block !important and would keep the ad visible.
   assert.equal(ad.classList.contains('tta-chill'), false);
   assert.equal(ad.style.display, 'none');
-  // The label went away with the content; the next checks must not bring the ad back.
   env.window.navigation.dispatchEvent(new env.window.Event('navigatesuccess'));
   await env.tick(FRAME);
   assert.equal(ad.style.display, 'none');
@@ -307,19 +307,60 @@ test('stats: switching off and on, a refresh or a new mode never count an ad aga
   env.close();
 });
 
-test('a hidden element that X reuses for an ordinary post is shown again', async () => {
-  const env = await setupWatched({ adBlockerEnabled: true }, post('row', '<span>Ad</span>'));
-  const row = env.$('row');
-  assert.equal(row.style.display, 'none');
-  row.querySelector('.header').textContent = '';
+const MODES = {
+  removed: { removeAdsCompletely: true },
+  blocked: { removeAdsCompletely: false },
+  chill: { removeAdsCompletely: false, chillModeEnabled: true },
+};
+
+for (const [mode, settings] of Object.entries(MODES)) {
+  test(`mode "${mode}": X's own nodes stay, switching off gives the post back`, async () => {
+    const env = await setupWatched(
+      { adBlockerEnabled: true, ...settings },
+      post('ad', '<span>Ad</span>'),
+    );
+    const ad = env.$('ad');
+    const own = [...ad.querySelectorAll('*')].filter(n => !n.closest('.tta-cat-box'));
+    assert.equal(ad.getAttribute('data-tta-mode'), mode);
+    await env.send('TOGGLE_ENABLED', { enabled: false });
+    assert.deepEqual([...ad.querySelectorAll('*')], own);
+    assert.equal(own.length, 3);
+    assert.equal(ad.getAttribute('style') || '', '');
+    assert.equal(ad.className, '');
+    env.close();
+  });
+
+  test(`mode "${mode}": an element X reuses for an ordinary post is shown again`, async () => {
+    const env = await setupWatched(
+      { adBlockerEnabled: true, ...settings },
+      post('row', '<span>Ad</span>'),
+    );
+    const row = env.$('row');
+    row.querySelector('.header').textContent = '';
+    await env.tick(FRAME);
+    assert.equal(row.className, '');
+    assert.equal(row.style.display, '');
+    assert.equal(row.querySelector('.tta-cat-box'), null);
+    // ...and hidden and counted when the next ad lands in it.
+    env.add('<span>Ad</span>', row.querySelector('.header'));
+    await env.tick(FRAME);
+    assert.equal(row.getAttribute('data-tta-mode'), mode);
+    assert.equal(env.local.blockedAdsCount, 2);
+    env.close();
+  });
+}
+
+test('a cell marked by an explicit ad marker is shown again when the marker goes', async () => {
+  const cell = '<div data-testid="cellInnerDiv" id="cell"><i data-ad="true"></i><p></p></div>';
+  const env = await setupWatched({ adBlockerEnabled: true }, cell);
+  const el = env.$('cell');
+  assert.equal(el.style.display, 'none');
+  env.add('<b>text</b>', el.querySelector('p')); // a change next to the marker
   await env.tick(FRAME);
-  assert.equal(row.style.display, '');
-  assert.equal(row.classList.contains('tta-ad-blocked'), false);
-  // ...and hidden and counted when the next ad lands in it.
-  env.add('<span>Ad</span>', row.querySelector('.header'));
+  assert.equal(el.style.display, 'none');
+  el.innerHTML = post('organic');
   await env.tick(FRAME);
-  assert.equal(row.style.display, 'none');
-  assert.equal(env.local.blockedAdsCount, 2);
+  assert.equal(el.style.display, '');
   env.close();
 });
 
