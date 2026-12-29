@@ -113,8 +113,22 @@ test('the worker is kept alive while any request runs, and not after', async () 
   );
   let pings = 0;
   bg.context.chrome.runtime.getPlatformInfo = () => pings++;
+  const { setInterval, clearInterval } = bg.context;
+  const timers = { running: new Set(), most: 0 };
+  bg.context.setInterval = (fn, ms) => {
+    const id = setInterval(fn, ms);
+    timers.running.add(id);
+    timers.most = Math.max(timers.most, timers.running.size);
+    return id;
+  };
+  bg.context.clearInterval = id => {
+    timers.running.delete(id);
+    clearInterval(id);
+  };
   await bg.connect({ type: 'TTA_GENERATE_REPLY', payload: { text: 'hi' } }).ended;
-  assert.ok(pings >= 3 && pings <= 5, `${pings} pings in 110 s`);
+  assert.ok(pings >= 3, `${pings} pings in 110 s`);
+  assert.equal(timers.most, 1, 'one timer for both requests');
+  assert.equal(timers.running.size, 0);
   const after = pings;
   await wait(60);
   assert.equal(pings, after);

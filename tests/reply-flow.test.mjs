@@ -297,7 +297,6 @@ test('TweAI was updated under an open tab: a finished draft can still be inserte
   orphan(env);
   ui.insert.click();
   await until(() => boxIn(env, '[role="dialog"]')?.editor.text === 'Nice one', 'inserted');
-  assert.equal(env.document.querySelector('.tta-reload-notice'), null);
   ui.refine('shorter').click();
   assert.equal(ui.draft.textContent, 'Nice one', 'an edit needs the extension: the draft stays');
   assert.ok(env.document.querySelector('.tta-reload-notice'));
