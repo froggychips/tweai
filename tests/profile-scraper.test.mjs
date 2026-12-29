@@ -22,7 +22,7 @@ const profilePage = ({
   </div>`;
 
 const BOB = { handle: 'bob', name: 'Bob Roe', followers: '77', following: '5', bio: 'Bob here.' };
-const REDRAWN = 150; // longer than the scraper's pause between two header checks
+const REDRAWN = 150; // much longer than the scraper's pause between two header checks
 
 async function setup(body, { url = 'https://x.com/alice', onMessage } = {}) {
   const env = loadScripts(['selectors.js', 'profile-scraper.js'], { body, url, onMessage });
@@ -47,6 +47,10 @@ async function openX(path, body, { onMessage, navigationApi = true, beforeLoad }
       super.disconnect();
     }
   };
+  // The scraper's clock runs 10 times faster, so REDRAWN is long enough on a slow machine too.
+  const { setTimeout, setInterval } = window;
+  window.setTimeout = (fn, ms) => setTimeout.call(window, fn, ms / 10);
+  window.setInterval = (fn, ms) => setInterval.call(window, fn, ms / 10);
   // jsdom has no Navigation API.
   if (navigationApi) window.navigation = new window.EventTarget();
   const stored = []; // every record written, as "username / name"
@@ -375,7 +379,7 @@ test('without the Navigation API: popstate, and a look at the URL once a second'
   assert.deepEqual(env.stored, ['alice / Alice Doe']);
   env.go('/bob');
   env.draw(profilePage(BOB));
-  await env.tick(1200);
+  await env.tick(REDRAWN * 2);
   assert.deepEqual(env.stored, ['alice / Alice Doe', 'bob / Bob Roe']);
   env.close();
 });

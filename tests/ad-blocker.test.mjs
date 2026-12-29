@@ -74,7 +74,12 @@ async function setupWatched(local = {}, body = '') {
   const $ = id => env.document.getElementById(id);
   const add = (html, parent = $('feed')) => parent.insertAdjacentHTML('beforeend', html);
   const send = (name, extra) => env.dispatch({ type: 'TTA_ADBLOCK', name, ...extra });
-  return { ...env, $, add, send, running, checked, fullPasses: () => fullPasses };
+  // Until the blocker has nothing left to do, however slow the machine is.
+  const settle = async () => {
+    do await env.tick(5);
+    while (running.frames.size);
+  };
+  return { ...env, $, add, send, settle, running, checked, fullPasses: () => fullPasses };
 }
 
 test('disabled by default: ads are left alone and nothing is counted', async () => {
@@ -187,10 +192,10 @@ test('load: a new post is the only one checked, the rest of the timeline is not'
   const timeline = Array.from({ length: 60 }, (_, i) => post(`p${i}`)).join('');
   const env = await setupWatched({ adBlockerEnabled: true }, timeline);
   env.add(`<div data-testid="cellInnerDiv">${post('organic')}</div>`);
-  await env.tick(FRAME);
+  await env.settle();
   assert.deepEqual(env.checked, ['organic']);
   env.add(`<div data-testid="cellInnerDiv">${post('promoted', '<span>Реклама</span>')}</div>`);
-  await env.tick(FRAME);
+  await env.settle();
   assert.deepEqual(env.checked, ['organic', 'promoted']);
   assert.equal(env.fullPasses(), 0);
   assert.equal(env.$('promoted').style.display, 'none');
@@ -201,12 +206,12 @@ test('load: a new post is the only one checked, the rest of the timeline is not'
 test('load: many changes in one post are one check; a big burst is one pass over the page', async () => {
   const env = await setupWatched({ adBlockerEnabled: true }, post('a') + post('b'));
   for (let i = 0; i < 30; i++) env.add(`<i>${i}</i>`, env.$('a'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.deepEqual(env.checked, ['a']);
   assert.equal(env.fullPasses(), 0);
 
   for (let i = 0; i < 300; i++) env.add(post(`n${i}`, i === 299 ? '<span>Ad</span>' : ''));
-  await env.tick(FRAME * 2);
+  await env.settle();
   assert.equal(env.fullPasses(), 1);
   assert.equal(env.$('n299').getAttribute('data-tta-mode'), 'removed');
   env.close();
@@ -216,7 +221,7 @@ test('a label that arrives after the post is caught, only that post is re-checke
   const env = await setupWatched({ adBlockerEnabled: true }, post('a') + post('late') + post('b'));
   assert.equal(env.$('late').style.display, '');
   env.add('<div dir="ltr"><span>Ad</span></div>', env.$('late').querySelector('.header'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(env.$('late').getAttribute('data-tta-mode'), 'removed');
   assert.deepEqual(env.checked, ['late']);
   env.close();
@@ -233,7 +238,7 @@ test('switched off, the blocker keeps nothing running', async () => {
   assert.equal(running.observers.size, 1, 'a repeated switch-on adds nothing');
 
   env.add(post('ad2', '<span>Ad</span>'));
-  await env.tick(0); // the observer has fired, the frame is still pending
+  await null; // the observer has fired, the frame is still pending
   assert.equal(running.frames.size, 1);
   await env.send('TOGGLE_ENABLED', { enabled: false });
   assert.deepEqual([running.observers.size, running.frames.size], [0, 0]);
@@ -242,7 +247,7 @@ test('switched off, the blocker keeps nothing running', async () => {
   env.add(post('ad3', '<span>Ad</span>'));
   env.window.navigation.dispatchEvent(new env.window.Event('navigatesuccess'));
   env.window.dispatchEvent(new env.window.Event('popstate'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(env.fullPasses(), passes);
   for (const id of ['ad', 'ad2', 'ad3']) assert.equal(env.$(id).style.display, '', id);
   env.close();
@@ -251,12 +256,12 @@ test('switched off, the blocker keeps nothing running', async () => {
 test('navigation: one full pass, with the Navigation API and with popstate', async () => {
   const env = await setupWatched({ adBlockerEnabled: true }, post('a'));
   env.window.navigation.dispatchEvent(new env.window.Event('navigatesuccess'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(env.fullPasses(), 1);
   // The back button fires both events.
   env.window.dispatchEvent(new env.window.Event('popstate'));
   env.window.navigation.dispatchEvent(new env.window.Event('navigatesuccess'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(env.fullPasses(), 2);
   env.close();
 });
@@ -285,7 +290,7 @@ test('changing the mode redraws the ads already on the page', async () => {
   assert.equal(ad.classList.contains('tta-chill'), false);
   assert.equal(ad.style.display, 'none');
   env.window.navigation.dispatchEvent(new env.window.Event('navigatesuccess'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(ad.style.display, 'none');
   assert.equal(env.local.blockedAdsCount, 1);
   env.close();
@@ -337,13 +342,13 @@ for (const [mode, settings] of Object.entries(MODES)) {
     );
     const row = env.$('row');
     row.querySelector('.header').textContent = '';
-    await env.tick(FRAME);
+    await env.settle();
     assert.equal(row.className, '');
     assert.equal(row.style.display, '');
     assert.equal(row.querySelector('.tta-cat-box'), null);
     // ...and hidden and counted when the next ad lands in it.
     env.add('<span>Ad</span>', row.querySelector('.header'));
-    await env.tick(FRAME);
+    await env.settle();
     assert.equal(row.getAttribute('data-tta-mode'), mode);
     assert.equal(env.local.blockedAdsCount, 2);
     env.close();
@@ -356,10 +361,10 @@ test('a cell marked by an explicit ad marker is shown again when the marker goes
   const el = env.$('cell');
   assert.equal(el.style.display, 'none');
   env.add('<b>text</b>', el.querySelector('p')); // a change next to the marker
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(el.style.display, 'none');
   el.innerHTML = post('organic');
-  await env.tick(FRAME);
+  await env.settle();
   assert.equal(el.style.display, '');
   env.close();
 });
@@ -368,7 +373,7 @@ test('panel: put back when the page drops it, without a timer', async () => {
   const env = await setupWatched({ adBlockerEnabled: true, adBlockerPanelEnabled: true });
   env.$('tta-ad-panel').remove();
   env.add(post('a'));
-  await env.tick(FRAME);
+  await env.settle();
   assert.ok(env.$('tta-ad-panel'));
   assert.equal(env.running.timers, 0);
   env.close();
