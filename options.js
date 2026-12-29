@@ -176,6 +176,7 @@ const baseDefaults = {
   modelPrices: {},
   // Reply drafts per click (1–3)
   replyVariants: 1,
+  replyLanguage: 'tweet', // 'tweet' | 'mine' (translated on insert)
   // MCP
   mcpUrl: '',
   mcpToken: '',
@@ -323,6 +324,7 @@ async function load() {
   $('replyVariants').value = String(
     Math.min(3, Math.max(1, parseInt(prefs.replyVariants, 10) || 1)),
   );
+  $('replyLanguage').value = prefs.replyLanguage === 'mine' ? 'mine' : 'tweet';
   $('mcpUrl').value = prefs.mcpUrl || '';
   $('mcpToken').value = prefs.mcpToken || '';
 
@@ -859,6 +861,7 @@ async function saveFields() {
     dailyTokenBudget: Math.max(0, parseInt($('dailyTokenBudget').value, 10) || 0),
     modelPrices: await editedModelPrices(),
     replyVariants: Math.min(3, Math.max(1, parseInt($('replyVariants').value, 10) || 1)),
+    replyLanguage: $('replyLanguage').value,
     // MCP
     mcpUrl: $('mcpUrl').value.trim(),
     mcpToken: $('mcpToken').value.trim(),

@@ -34,6 +34,36 @@ export function loadContentScript(body, opts = {}) {
       this.textContent = v;
     },
   });
+  // jsdom has no editing: just enough of it for ttaInsertText. Like in the browser,
+  // execCommand types into the focused field and changes the nodes of a rich editor.
+  Object.defineProperty(window.HTMLElement.prototype, 'isContentEditable', {
+    get() {
+      return Boolean(this.closest('[contenteditable="true"]'));
+    },
+  });
+  window.DataTransfer = class {
+    #data = {};
+    setData(type, value) {
+      this.#data[type] = value;
+    }
+    getData(type) {
+      return this.#data[type] || '';
+    }
+  };
+  window.ClipboardEvent = class extends window.Event {
+    constructor(type, init) {
+      super(type, init);
+      this.clipboardData = init?.clipboardData ?? null;
+    }
+  };
+  window.document.execCommand = (command, _ui, text) => {
+    const el = window.document.activeElement;
+    if (command !== 'insertText') return false;
+    if (el.isContentEditable) el.append(text);
+    else if ('value' in el) el.value += text;
+    else return false;
+    return true;
+  };
   const observed = [];
   window.IntersectionObserver = class {
     constructor(cb) {

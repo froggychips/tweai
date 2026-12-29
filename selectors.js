@@ -51,6 +51,11 @@
   const $ = (root, sel) => (root || document).querySelector(sel);
   const $$ = (root, sel) => Array.from((root || document).querySelectorAll(sel));
 
+  // TweAI's own UI sits inside X's markup and has a text field of its own (the prompt).
+  // Lookups of X's fields and buttons skip it.
+  const OWN_UI = '.tta-translation, .tta-compose-line';
+  const $$x = (root, sel) => $$(root, sel).filter(el => !el.closest(OWN_UI));
+
   // Tweet text inside <article>.
   function findTweetText(article) {
     if (!article) return '';
@@ -139,43 +144,108 @@
     return null;
   }
 
-  // Reply composer box inside the article or globally.
-  function findComposeBox(root) {
-    const r = root || document;
+  // X's post composer, by level.
+  const COMPOSE_BOX = [
     // X puts the testid on the contenteditable itself (role="textbox"); older markup
     // has the textbox inside a wrapper with the testid. Both count as level 1.
-    let el = $(
-      r,
+    [
+      'l1',
       '[data-testid="tweetTextarea_0"][role="textbox"], [data-testid="tweetTextarea_0"] div[role="textbox"]',
-    );
-    if (el) {
-      record('composeBox', 'l1');
-      return el;
+    ],
+    ['l2', 'div[role="textbox"]'],
+    ['l3', 'textarea'],
+  ];
+
+  function composeBoxIn(root) {
+    for (const [level, sel] of COMPOSE_BOX) {
+      const [box] = $$x(root, sel);
+      if (box) return { box, level };
     }
-    el = $(r, 'div[role="textbox"]');
-    if (el) {
-      record('composeBox', 'l2');
-      return el;
-    }
-    el = $(r, 'textarea');
-    if (el) {
-      record('composeBox', 'l3');
-      return el;
-    }
-    record('composeBox', 'miss');
     return null;
+  }
+
+  // Post composer box inside `root` or anywhere on the page.
+  function findComposeBox(root) {
+    const found = composeBoxIn(root);
+    record('composeBox', found ? found.level : 'miss');
+    return found ? found.box : null;
+  }
+
+  // X's own reply button of a post. No structural level: a guess could press Like or Repost.
+  function findReplyButton(article) {
+    let [el] = $$x(article, '[data-testid="reply"]');
+    if (el) {
+      record('replyButton', 'l1');
+      return el;
+    }
+    // The action bar is the last ARIA group of a post, reply is the first button in it.
+    const bar = $$x(article, '[role="group"]').pop();
+    el = bar && $(bar, 'button, [role="button"]');
+    if (el) {
+      record('replyButton', 'l2');
+      return el;
+    }
+    record('replyButton', 'miss');
+    return null;
+  }
+
+  // True for the post a status page is about: its permalink (the link around the date) is
+  // the address of the page. X keeps an inline reply box under that post only.
+  function isFocalPost(article) {
+    const statusId = path => path.match(/\/status\/(\d+)/)?.[1];
+    const id = statusId(location.pathname);
+    return (
+      Boolean(id) &&
+      $$(article, 'a[href*="/status/"] time').some(
+        time => statusId(hrefOf(time.closest('a'))) === id,
+      )
+    );
+  }
+
+  // Lookup of the field where a reply to `article` is typed. Create it before pressing X's
+  // reply button — the click changes the URL and opens a dialog — then poll the returned
+  // function. In this order it takes the composer of:
+  //   1) a dialog that was not there before, or the reply dialog the post itself is shown in;
+  //   2) the place X has moved the cursor to;
+  //   3) with `settled` (no dialog came) the inline reply box of the post's own status page.
+  // Any other composer in the page column starts a new post ("What's happening" on the home
+  // page) or answers another one, so it is never returned. Misses are normal while polling:
+  // only the `last` one is recorded.
+  function replyBoxLookup(article) {
+    const dialogs = () => $$(document, '[role="dialog"]').reverse();
+    const before = new Set(dialogs());
+    // X's reply dialog shows just the post it answers; the photo viewer lists replies too.
+    const own = article.closest('[role="dialog"]');
+    if (own && $$(own, 'article').length === 1) before.delete(own);
+    const inline = isFocalPost(article) ? article.closest('[role="dialog"], main') : null;
+
+    return ({ settled = false, last = false } = {}) => {
+      const hosts = dialogs().filter(d => !before.has(d));
+      // Level 1 only: by ARIA alone a message box looks the same.
+      const focused = document.activeElement?.closest('[data-testid="tweetTextarea_0"]');
+      if (focused && (inline?.contains(focused) || !focused.closest('main, [role="dialog"]')))
+        hosts.push(focused.parentElement);
+      if (settled && inline) hosts.push(inline);
+      const host = hosts.find(h => composeBoxIn(h));
+      if (host) return findComposeBox(host);
+      if (last) record('composeBox', 'miss');
+      return null;
+    };
   }
 
   // DM composer.
   function findDmComposers(root) {
     const r = root || document;
-    let list = $$(r, '[data-testid="dmComposerTextInput"]');
+    let list = $$x(r, '[data-testid="dmComposerTextInput"]');
     if (list.length) {
       record('dmComposer', 'l1');
       return list;
     }
     // On X the dm-input is sometimes a plain textarea inside aria-label="Type a message"
-    list = $$(r, '[aria-label*="essage" i] textarea, [aria-label*="essage" i] div[role="textbox"]');
+    list = $$x(
+      r,
+      '[aria-label*="essage" i] textarea, [aria-label*="essage" i] div[role="textbox"]',
+    );
     if (list.length) {
       record('dmComposer', 'l2');
       return list;
@@ -377,6 +447,8 @@
     findAccountSwitcher,
     findProfileLink,
     findComposeBox,
+    findReplyButton,
+    replyBoxLookup,
     findDmComposers,
     isPromotedPost,
     findPostArticles,

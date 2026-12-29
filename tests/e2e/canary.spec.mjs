@@ -155,6 +155,81 @@ test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)'
   expect(aiCalls.every(u => u.startsWith('https://api.openai.com/'))).toBe(true);
 });
 
+// --- The way of a reply: draft → X's own text field ---
+// The snapshots get X's live parts from tests/fixtures/x/composer.js: an editor that breaks
+// when its DOM is changed from outside, and the dialog X opens on reply.
+
+const DRAFT = { text: 'STUB-AI-ANSWER', broken: false };
+const EMPTY = { text: '', broken: false };
+const editorState = box => box.evaluate(el => ({ ...el.editor }));
+
+async function openLive({ context, sw }, pageName) {
+  const { page } = await openFixture({ context, sw }, pageName, 'testid');
+  // The log panel of dev builds floats over the bottom of the page and takes the clicks.
+  await page.addStyleTag({ content: '#tta-dev-logger { display: none }' });
+  await page.addScriptTag({ path: FIXTURES + 'composer.js' });
+  await page.evaluate(() =>
+    document.querySelectorAll('[contenteditable]').forEach(window.XStub.mountEditor),
+  );
+  return page;
+}
+
+async function replyWithAi(post) {
+  await post.locator('[data-tta-act="explain"]').click();
+  await expect(post.locator('.tta-copy-reply')).toBeDisabled();
+  await post.locator('[data-tta-act="reply"]').click();
+  await expect(post.locator('[data-tta-section="suggested-reply"]')).toHaveText(DRAFT.text);
+  await post.locator('.tta-copy-reply').click();
+}
+
+test('home: AI Reply → Tweet fills the reply dialog, not "What\'s happening"', async ({
+  context,
+  sw,
+}) => {
+  const page = await openLive({ context, sw }, 'home');
+  await page.evaluate(() => window.XStub.openDialogOnReply());
+  await replyWithAi(page.locator('main article').first());
+  const box = page.locator('[role="dialog"] [data-testid="tweetTextarea_0"]');
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
+  await expect(box).toHaveText(DRAFT.text);
+  expect(await editorState(page.locator('main [data-testid="tweetTextarea_0"]'))).toEqual(EMPTY);
+  await expect(page.locator('main .tta-compose-input').first()).toHaveValue('');
+});
+
+test('status: AI Reply → Tweet uses the inline box for the focal post, a dialog for others', async ({
+  context,
+  sw,
+}) => {
+  const page = await openLive({ context, sw }, 'status');
+  const inline = page.locator('main [data-testid="tweetTextarea_0"]');
+  await replyWithAi(page.locator('main article').nth(2));
+  await expect.poll(() => editorState(inline)).toEqual(DRAFT);
+
+  await page.evaluate(() => window.XStub.openDialogOnReply());
+  await replyWithAi(page.locator('main article').nth(3));
+  const box = page.locator('[role="dialog"] [data-testid="tweetTextarea_0"]');
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
+  expect(await editorState(inline)).toEqual(DRAFT); // still the first reply only
+});
+
+test('DM: prompt → draft → Insert; the conversation is not sent', async ({ context, sw }) => {
+  const page = await openLive({ context, sw }, 'dm');
+  const request = context.waitForEvent('request', r => r.url().includes('api.openai.com'));
+  await page.locator('.tta-compose-btn').click();
+  await page.locator('.tta-compose-input').fill('invite them for lunch');
+  await expect(page.locator('.tta-dm-reply')).toBeDisabled();
+  await page.locator('.tta-compose-input').press('Enter');
+  await expect(page.locator('[data-tta-section="suggested-reply"]')).toHaveText(DRAFT.text);
+  const sent = (await request).postData();
+  expect(sent).toContain('invite them for lunch');
+  expect(sent).not.toContain('does the reply helper work');
+
+  const box = page.locator('[data-testid="dmComposerTextInput"]');
+  expect(await editorState(box)).toEqual(EMPTY);
+  await page.locator('.tta-dm-reply').click();
+  await expect.poll(() => editorState(box)).toEqual(DRAFT);
+});
+
 test('health-check DOM probe reports level-1 hits on the snapshot', async ({ context, sw }) => {
   const { page } = await openFixture({ context, sw }, 'home', 'testid');
   await expect(page.locator('article .tta-translation')).toHaveCount(3);
