@@ -41,8 +41,6 @@
   ];
   const CAT_FALLBACK = 'https://placekitten.com/600/400';
   const BLOCKED_TEXT = 'THIS AD HAS BEEN BLOCKED';
-  const BLOCKED_STYLE =
-    'padding:20px;text-align:center;color:#657786;border:1px solid #e1e8ed;border-radius:15px;margin:10px 0;';
   // More changed nodes than this in one go: checking the whole page is cheaper.
   const MAX_CHANGED = 200;
 
@@ -65,10 +63,9 @@
       #tta-ad-panel .toggle { appearance:none; border:none; background:#fff; color:#1DA1F2; padding:6px 10px; border-radius:8px; font-weight:700; cursor:pointer; }
       #tta-ad-panel .counter { background:#fff; color:#1DA1F2; padding:6px 10px; border-radius:8px; font-weight:700; }
       .tta-ad-blocked { position: relative !important; min-height: 100px !important; width: 100% !important; box-sizing: border-box !important; }
-      .tta-ad-blocked:not(.tta-chill) * { display: none !important; }
+      .tta-ad-blocked > :not(.tta-cat-box) { display: none !important; }
       .tta-ad-blocked:not(.tta-chill)::after { content: '${BLOCKED_TEXT}'; position:absolute; inset:auto 0 0 0; top:50%; transform: translateY(-50%); text-align:center; font-weight:800; color:#e02f2f; }
       .tta-ad-blocked.tta-chill { display:block !important; background:transparent !important; border:none !important; padding:0 !important; margin:8px 0 !important; }
-      .tta-ad-blocked.tta-chill * { display: initial !important; }
       .tta-cat-box { position: relative; width: 100%; overflow: hidden; border-radius: 16px; background: #f7f7f8; border: 1px solid #e1e8ed; }
       .tta-cat-box img { width: 100%; height: auto; display: block; border-radius: 16px; }
       .tta-cat-overlay { position:absolute; left:0; right:0; bottom:0; padding:8px 12px; background:linear-gradient(to top, rgba(0,0,0,.6), transparent); color:#fff; font-weight:600; text-shadow:0 1px 2px rgba(0,0,0,.4); }
@@ -160,12 +157,11 @@
     }
   }
 
-  // Undoes what a mode did to the ad element itself.
+  // Undoes what a mode did to the ad element.
   function resetLook(node) {
     node.classList.remove('tta-chill');
-    for (const prop of ['display', 'background', 'border', 'padding', 'margin']) {
-      node.style[prop] = '';
-    }
+    node.style.display = '';
+    node.querySelector('.tta-cat-box')?.remove();
   }
 
   function unmark(node) {
@@ -177,48 +173,30 @@
 
   const markedAds = () => document.querySelectorAll('.tta-ad-blocked');
 
-  // Ads whose content we have replaced: there is no label left in them to find.
-  const replaced = new WeakSet();
-
-  function replaceWithCat(node) {
-    try {
-      const img = el('img', { alt: 'Cute cat', src: randCat() });
-      img.onerror = () => {
-        img.onerror = null;
-        img.src = CAT_FALLBACK;
-      };
-      const overlay = el('div', { className: 'tta-cat-overlay' }, [
-        'Replaced an ad with a cute cat 🐱',
-      ]);
-      node.replaceChildren(el('div', { className: 'tta-cat-box' }, [img, overlay]));
-      replaced.add(node);
-      node.classList.add('tta-chill');
-      Object.assign(node.style, {
-        display: 'block',
-        background: 'transparent',
-        border: 'none',
-        padding: '0',
-        margin: '8px 0',
-      });
-    } catch {}
+  function showCat(node) {
+    const img = el('img', { alt: 'Cute cat', src: randCat() });
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = CAT_FALLBACK;
+    };
+    const overlay = el('div', { className: 'tta-cat-overlay' }, [
+      'Replaced an ad with a cute cat 🐱',
+    ]);
+    node.append(el('div', { className: 'tta-cat-box' }, [img, overlay]));
+    node.classList.add('tta-chill');
   }
 
-  function showBlockedMessage(node) {
-    const message = el('div', {}, [BLOCKED_TEXT]);
-    message.style.cssText = BLOCKED_STYLE;
-    node.replaceChildren(message);
-    replaced.add(node);
-  }
-
+  // X's own nodes always stay where they are, at most hidden by our styles. X breaks when
+  // its nodes disappear, the next check can still read the label, and a post that is not an
+  // ad any more, or a blocker switched off, gets its content back.
   function applyMode(node) {
     const mode = STATE.removeCompletely ? 'removed' : STATE.chillMode ? 'chill' : 'blocked';
     const previous = node.getAttribute('data-tta-mode');
     if (previous === mode) return;
     if (previous) resetLook(node);
     if (mode === 'removed') node.style.display = 'none';
-    else if (mode === 'chill') replaceWithCat(node);
-    else showBlockedMessage(node);
-    node.setAttribute('data-tta-mode', mode);
+    else if (mode === 'chill') showCat(node);
+    node.setAttribute('data-tta-mode', mode); // 'blocked' is drawn by the styles alone
   }
 
   // Ads already in the statistics. Kept apart from the CSS class, so turning the
@@ -244,18 +222,20 @@
     if (!sel) return;
     const ads = new Set();
     const posts = new Set();
+    const marked = new Set();
     for (const root of roots) {
       for (const host of sel.findPromotedContainers(root)) ads.add(host);
       for (const post of sel.findPostArticles(root)) posts.add(post);
+      const around = root.closest?.('.tta-ad-blocked');
+      if (around) marked.add(around);
+      for (const ad of root.querySelectorAll('.tta-ad-blocked')) marked.add(ad);
     }
-    for (const post of posts) {
-      if (ads.has(post)) continue;
-      if (replaced.has(post) || sel.isPromotedPost(post)) ads.add(post);
-      else if (post.getAttribute('data-tta-mode') === 'removed') {
-        // X reused the hidden element for an ordinary post: bring it back.
-        counted.delete(post);
-        unmark(post);
-      }
+    for (const post of posts) if (!ads.has(post) && sel.isPromotedPost(post)) ads.add(post);
+    for (const node of marked) {
+      if (ads.has(node) || sel.isPromotedPost(node)) continue;
+      // X reused the element for something that is not an ad: bring it back.
+      counted.delete(node);
+      unmark(node);
     }
     let newCount = 0;
     for (const ad of ads) if (processAd(ad)) newCount++;
