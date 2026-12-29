@@ -55,8 +55,7 @@ For every permission in `manifest.json`, have a 1-sentence reason ready (CWS ask
 | Permission | Justification |
 |---|---|
 | `storage` | Persist user settings, API keys, custom personas, token usage |
-| `scripting` | The health check reads X's DOM in the user's open X tab (`chrome.scripting.executeScript`) |
-| `alarms` | Keep service worker alive during long AI requests (>30s) |
+| `scripting` | The health check reads X's DOM in the user's open X tab (`chrome.scripting.executeScript`); **Persona from my posts** reads the user's own posts from their own profile tab when they press Collect |
 | host_permissions: `api.openai.com`, `api.x.ai`, `generativelanguage.googleapis.com` | The user's AI provider endpoints |
 | host_permissions: `x.com`, `*.x.com`, `twitter.com`, `*.twitter.com` | Inject UI on the target sites |
 | optional `api.deepseek.com` | User's AI provider endpoint, requested when they add a DeepSeek key |

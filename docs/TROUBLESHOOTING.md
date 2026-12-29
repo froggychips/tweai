@@ -90,12 +90,11 @@ The provider no longer serves the selected model (models get retired every few m
 
 Symptom: a slow AI request (>30s) sometimes returns `Generation failed` silently.
 
-- Since v1.8.1+, TweAI uses `chrome.alarms` to keep the service worker alive while AI calls are in-flight. If you still see this, check `chrome://serviceworker-internals/` — find the TweAI worker and look at the "Status".
-- A failed alarm-keepalive in Chrome is usually a deeper Chrome bug; retry the request once.
+- While AI calls run, TweAI keeps the service worker alive with an extension API call every 20 s. If you still see this, check `chrome://serviceworker-internals/` — find the TweAI worker and look at the "Status".
 
 ## Rate-limit (429) errors
 
-`aiFetch` retries 429/5xx automatically twice with exponential backoff (~400ms → 1.6s). If you're consistently hitting 429:
+`aiFetch` retries 429/5xx automatically twice with exponential backoff (~400ms → 1.6s). Timeouts are not retried: the provider may already be billing the request. If you're consistently hitting 429:
 
 - Check provider quota dashboard.
 - For Gemini's free tier, requests per minute are throttled too — auto-translate of the whole timeline can burst. Tweets already in your language are not sent for translation, which helps.

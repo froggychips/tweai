@@ -2,6 +2,38 @@
 
 All notable changes to TweAI are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project loosely follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Options → Translate tweets → **Translate from**: auto-translate every language except the ticked ones, or only the ticked ones. Nothing ticked = every foreign language, as before
+- Options → My personas → **Persona from my posts**: paste your posts or collect up to 30 from your own X profile tab, edit the list, and the provider you use for replies drafts a persona in your voice. The draft lands in the "Create a persona" form; nothing is saved until you press Add. Other people's profiles are refused
+- Options → Spending limit shows spending for today, 7 and 30 days in tokens and US dollars, with a breakdown by model. Amounts come from the provider's response (Grok, OpenRouter) or are estimated from list prices; you can enter your own price for other models (0 on Gemini's free tier). Local Custom servers cost 0; models without a known price are marked "price unknown"
+- An x.com tab left open while TweAI is updated or turned off shows one "Reload this tab" notice instead of buttons that fail or do nothing
+
+### Changed
+
+- The install prompt no longer says "Read your browsing history": the `tabs`, `webNavigation`, `activeTab` and `alarms` permissions are gone, nothing needed them
+- Explain uses the streaming transport: up to 120 s until the first text, then up to 30 s between chunks
+- The post language is read from the `lang` attribute X sets, then from Chrome's local detector; posts already in the target language are no longer sent for auto-translation
+- The service worker is kept alive with a `runtime.getPlatformInfo` call every 20 s while requests run, as Chrome's docs suggest
+- Reset counter resets only the daily limit, the spending history stays. Usage records are deleted after 90 days
+
+### Fixed
+
+- A timed-out AI request is no longer sent again (it could be billed up to three times). The limit is 60 s and covers the response body
+- A finished answer no longer turns into a timeout error when the server keeps the connection open after its last event
+- Gemini: reasoning could be shown instead of the answer; reasoning tokens now count toward usage (also for Grok)
+- Google Translate: quotes and ampersands came back as `&#39;` / `&amp;`; requests now have a 15 s limit
+- Posts that auto-translate skipped or failed on show 🌐, so they can be translated or retried by hand
+- Translation cache: after a change of the browser language old translations came back in the previous one, and long posts with the same first 512 characters shared one translation
+- A post in a language close to yours (Ukrainian for a Russian reader) could be skipped as already translated; a Filipino browser got translations into Finnish
+- The health check no longer hangs on an X tab that Chrome has put to sleep
+
+### Tooling
+
+- Dependabot also watches the root `package.json`; jsdom 26 → 29 (clears the `parse5` advisory, dev only)
+
 ## [1.12.0] - 2026-12-08
 
 ### Added
