@@ -30,23 +30,40 @@
     ),
   );
 
-  // "1,234" → 1234, "1.5K" / "1,5K" → 1500, "2M" → 2000000. Text without digits → null.
-  function parseCount(text) {
-    if (!text) return null;
-    const raw = String(text).trim().toLowerCase();
-    const match = raw.match(/([0-9]+(?:[.,][0-9]+)?)\s*([km])?/);
-    if (!match) {
-      const digits = (raw.match(/\d/g) || []).join('');
-      return digits ? Number.parseInt(digits, 10) : null;
+  // X shortens counts the way Intl does, with a word of the interface language: "12,4 тыс.",
+  // "1.2万", "12,4 B" (a thousand in Turkish). → Map { 'тыс' → 1000, 'млн' → 1000000, … }
+  function countUnits(lang) {
+    const units = new Map();
+    for (const locale of ['en', lang || 'en']) {
+      let format;
+      try {
+        format = new Intl.NumberFormat(locale, { notation: 'compact', numberingSystem: 'latn' });
+      } catch {
+        continue; // not a language code
+      }
+      for (let n = 1e3; n <= 1e9; n *= 10) {
+        const parts = format.formatToParts(n);
+        const valueOf = type => parts.filter(p => p.type === type).map(p => p.value);
+        const [unit] = valueOf('compact');
+        if (unit) units.set(unit.toLowerCase().replace(/\.$/, ''), n / valueOf('integer').join(''));
+      }
     }
-    const [, numStr, suffix] = match;
-    if (suffix === 'm' || suffix === 'k') {
-      const base = parseFloat(numStr.replace(',', '.'));
-      if (Number.isNaN(base)) return null;
-      return Math.round(base * (suffix === 'm' ? 1_000_000 : 1_000));
-    }
-    const digitsOnly = (numStr.match(/\d/g) || []).join('');
-    return digitsOnly ? Number.parseInt(digitsOnly, 10) : null;
+    return units;
+  }
+
+  // "1 234 читателя" → 1234, "12,4 тыс. читателей" → 12400. No digits or a shortened number
+  // with an unknown word → null: no count is better than a wrong one.
+  function parseCount(text, lang = document.documentElement.lang) {
+    const match = String(text ?? '')
+      .toLowerCase()
+      .replace(/[\u200e\u200f]/g, '') // text direction marks, in Hebrew
+      .match(/(\d(?:[\d.,\s]*\d)?)\s*(\S*)/);
+    if (!match) return null;
+    const [, number, word] = match;
+    const unit = countUnits(lang).get(word.replace(/\.$/, ''));
+    if (unit) return Math.round(parseFloat(number.replace(',', '.')) * unit);
+    // A number in full is a whole one: whatever stands between its digits separates groups of 3.
+    return /[.,]\d{1,2}$/.test(number) ? null : Number(number.replace(/\D/g, ''));
   }
 
   const textOf = el => (el ? (el.textContent || '').trim() : '');

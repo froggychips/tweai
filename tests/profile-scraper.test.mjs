@@ -93,6 +93,46 @@ test('parseCount: plain, separators, k/m suffixes and decimal commas', async () 
   env.close();
 });
 
+test('parseCount: counts as X writes them in the languages of the settings', async () => {
+  const env = await setup('', { url: 'https://x.com/home' });
+  const { parseCount } = env.window.TTAProfileScraper;
+  const langs = 'en zh-CN zh-TW es hi ar ru pt fr de ja ko it th tr id vi pl nl uk'.split(' ');
+  // X's own formula (abs.twimg.com/x-web): in full below 10 000, then compact.
+  const compact = { notation: 'compact', maximumFractionDigits: 1, roundingMode: 'trunc' };
+  for (const lang of langs) {
+    for (const n of [7, 987, 1234, 9999, 12_400, 150_000, 1_200_000, 36_500_000]) {
+      const text = n.toLocaleString(lang, n < 10_000 ? {} : compact);
+      const got = parseCount(`${text} Followers`, lang);
+      // "1.2万" is all the page says about 12 400.
+      assert.ok(Math.abs(got - n) <= n * 0.1, `${lang}: "${text}" → ${got}`);
+      if (n < 10_000) assert.equal(got, n, `${lang}: "${text}"`);
+    }
+  }
+  const cases = [
+    ['1\u00a0234 читателя', 'ru', 1234],
+    ['12,4\u00a0тыс. читателей', 'ru', 12_400],
+    ['12,4 B Takipçi', 'tr', 12_400], // B is "bin", a thousand
+    ['345 követő', 'hu', 345], // the next word starts with a k
+    ['150K\u200f עוקבים', 'he', 150_000], // an invisible direction mark after the K
+    ['1.2K Followers', 'ru', 1200], // the page language is not always right
+    ['1.2K Followers', 'no_such-language', 1200],
+    ['1.2万フォロワー', 'ja', null], // glued to the next word: unknown, not 12
+  ];
+  for (const [text, lang, expected] of cases) assert.equal(parseCount(text, lang), expected, text);
+  env.close();
+});
+
+test('profile page in Russian: counts are read by the language of the page', async () => {
+  const env = await openX('/home', '');
+  env.document.documentElement.lang = 'ru';
+  env.draw(profilePage({ followers: '12,4\u00a0тыс.', following: '1\u00a0234' }));
+  env.go('/alice');
+  await env.tick(10);
+  assert.equal(env.local.profileData.followers, 12_400);
+  assert.equal(env.local.profileData.following, 1234);
+  env.close();
+});
+
 test('profile page: profileData is written with the documented shape', async () => {
   let event = null;
   const env = loadScripts(['selectors.js'], { url: 'https://x.com/alice', body: profilePage() });
