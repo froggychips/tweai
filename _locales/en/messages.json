@@ -182,6 +182,8 @@
   "cs_pick_variant": { "message": "Pick a draft:" },
   "cs_variant_title": { "message": "Use this draft" },
   "cs_stream_lost": { "message": "Connection to the extension was lost" },
+  "cs_reload_notice": { "message": "TweAI was updated or turned off. Reload this tab." },
+  "cs_reload": { "message": "Reload" },
   "persona_default_label": { "message": "Default" },
   "persona_tech_founder_label": { "message": "Founder" },
   "persona_engineer_label": { "message": "Engineer" },

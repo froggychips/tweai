@@ -723,7 +723,10 @@ async function runTranslate(block, text, target, { manual = false } = {}) {
       offerManualTranslate(block, failText('cs_translation_failed', 'Translation failed', r));
     }
   } catch {
-    offerManualTranslate(block, t('cs_translation_failed', 'Translation failed'));
+    offerManualTranslate(
+      block,
+      orphaned() ? undefined : t('cs_translation_failed', 'Translation failed'),
+    );
   }
 }
 
@@ -848,6 +851,7 @@ async function attachToTweet(article) {
     return;
   }
   const { prefs, uiLang } = await getPrefs();
+  if (orphaned()) return;
   const defaultIso = prefs?.targetLanguage || 'auto';
   const target = langCode(defaultIso === 'auto' ? uiLang : defaultIso);
   const lang = tweetLang(article);
@@ -879,6 +883,7 @@ async function attachToTweet(article) {
       async entries => {
         if (!entries.some(e => e.isIntersecting)) return;
         io.disconnect();
+        if (orphaned()) return offerManualTranslate(block);
         // X did not name the language: ask Chrome before paying for a translation.
         if (!lang && !wantsAutoTranslate(await detectLangLocal(txt), target, prefs))
           return offerManualTranslate(block);
@@ -1069,6 +1074,64 @@ function cleanupXLabels(root) {
   }
 }
 
+// === Extension gone from under an open tab ===
+// After an update, a reload or a removal of the extension this script keeps running on
+// the page, but every chrome.* call fails ("Extension context invalidated") and only a
+// page reload helps. Say so instead of letting each button fail on its own.
+const OWN_CONTROLS =
+  ':is(.tta-translation, .tta-compose-line) :is(button, select, input, textarea, label, [data-tta-act]), [class^="tta-dm-"]';
+let pageObserver = null;
+let reloadNotice = null;
+let reloadNoticeShown = false;
+
+// True once the extension is gone. The first call also stops the page observer and
+// shows the notice.
+function orphaned() {
+  try {
+    if (chrome.runtime?.id) return false;
+  } catch {}
+  pageObserver?.disconnect();
+  if (!reloadNoticeShown) showReloadNotice();
+  return true;
+}
+
+function showReloadNotice() {
+  reloadNoticeShown = true;
+  if (!reloadNotice.isConnected) document.body.append(reloadNotice);
+}
+
+// Built on startup: chrome.i18n is gone by the time the notice is needed.
+function buildReloadNotice() {
+  const box = document.createElement('div');
+  box.className = 'tta-reload-notice';
+  box.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = t('cs_reload_notice', 'TweAI was updated or turned off. Reload this tab.');
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'tta-reload-btn';
+  reload.textContent = t('cs_reload', 'Reload');
+  reload.addEventListener('click', () => location.reload());
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'tta-reload-close';
+  close.setAttribute('aria-label', t('btn_close', 'Close'));
+  close.textContent = '×';
+  close.addEventListener('click', () => box.remove());
+  box.append(text, reload, close);
+  return box;
+}
+
+// In an orphaned tab a click or Enter on our controls brings the notice back instead of
+// failing. Plain typing goes through, so a half-written prompt can still be copied out.
+function onOwnControl(e) {
+  if (!e.target.closest?.(OWN_CONTROLS) || !orphaned()) return;
+  if (e.type === 'keydown' && (e.key !== 'Enter' || e.shiftKey)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  showReloadNotice();
+}
+
 // === Observer + scheduler ===
 // Previously every mutation (200 ms debounce) triggered a full pass over the document:
 // all <article> and all <span> elements. On a long feed that's thousands of nodes per
@@ -1089,6 +1152,7 @@ function scheduleScan(roots) {
 
 function flushScan() {
   scanTimer = null;
+  if (orphaned()) return;
   const roots = [...pendingRoots].filter(r => r.isConnected);
   pendingRoots.clear();
   if (fullScanPending || roots.length > MAX_INCREMENTAL_ROOTS) {
@@ -1137,9 +1201,12 @@ function onMutations(records) {
 }
 
 function boot() {
+  reloadNotice = buildReloadNotice();
+  for (const type of ['click', 'keydown', 'change'])
+    document.addEventListener(type, onOwnControl, true);
   scan();
-  const mo = new MutationObserver(onMutations);
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  pageObserver = new MutationObserver(onMutations);
+  pageObserver.observe(document.documentElement, { childList: true, subtree: true });
   const fullScan = () => scheduleScan();
   addEventListener('popstate', fullScan);
   document.addEventListener('visibilitychange', fullScan);

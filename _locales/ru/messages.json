@@ -182,6 +182,8 @@
   "cs_pick_variant": { "message": "Выберите вариант:" },
   "cs_variant_title": { "message": "Взять этот вариант" },
   "cs_stream_lost": { "message": "Связь с расширением потеряна" },
+  "cs_reload_notice": { "message": "TweAI обновилось или отключено. Перезагрузите вкладку." },
+  "cs_reload": { "message": "Перезагрузить" },
   "persona_default_label": { "message": "По умолчанию" },
   "persona_tech_founder_label": { "message": "Фаундер" },
   "persona_engineer_label": { "message": "Инженер" },
