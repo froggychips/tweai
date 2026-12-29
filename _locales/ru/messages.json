@@ -94,6 +94,31 @@
   "label_style_prompt": { "message": "Описание стиля" },
   "ph_persona_prompt": { "message": "Пиши как…" },
   "btn_add": { "message": "Добавить" },
+  "btn_voice_persona": { "message": "+ Персона по моим постам" },
+  "voice_hint": { "message": "Вставьте свои посты, разделяя их пустой строкой. Или откройте свой профиль в X (подойдёт и вкладка «Ответы») и нажмите «Собрать»: TweAI покажет эту вкладку, прокрутит её за 15 секунд или быстрее и вернётся сюда. Список можно править. Отправляется только текст из этого поля, только по кнопке «Создать персону» и только тому ИИ, который пишет вам ответы." },
+  "label_voice_posts": { "message": "Мои посты" },
+  "ph_voice_posts": { "message": "Мои посты, между ними пустая строка…" },
+  "btn_voice_collect": { "message": "Собрать из моей вкладки X" },
+  "btn_voice_build": { "message": "Создать персону" },
+  "voice_count": {
+    "message": "Постов: $COUNT$ (нужно не меньше 5, берутся первые 40)",
+    "placeholders": {
+      "count": { "content": "$1", "example": "24" }
+    }
+  },
+  "voice_persona_name": { "message": "Мой голос" },
+  "msg_voice_collecting": { "message": "Собираю посты из вкладки X…" },
+  "msg_voice_open_profile": {
+    "message": "Откройте в X свой профиль ($PAGE$) и нажмите «Собрать» ещё раз. Собрать можно только свои посты.",
+    "placeholders": {
+      "page": { "content": "$1", "example": "x.com/yourhandle" }
+    }
+  },
+  "msg_voice_no_posts": { "message": "В вашем профиле не нашлось постов. Вставьте их сюда вручную." },
+  "msg_voice_building": { "message": "Создаю персону, это может занять до минуты…" },
+  "msg_voice_too_few": { "message": "Нужно не меньше 5 постов, иначе ваш голос не уловить." },
+  "msg_voice_ready": { "message": "Черновик в форме выше: поправьте его и нажмите «Добавить»." },
+  "msg_voice_failed": { "message": "Не получилось: " },
   "section_account_rules_hint": { "message": "Разные аккаунты X — разные персоны. Если правило не задано, используется выбранная персона по умолчанию." },
   "btn_add_account_rule": { "message": "+ Добавить правило для аккаунта" },
   "label_handle": { "message": "Handle (с @)" },

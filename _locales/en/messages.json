@@ -94,6 +94,31 @@
   "label_style_prompt": { "message": "Style description" },
   "ph_persona_prompt": { "message": "Write like…" },
   "btn_add": { "message": "Add" },
+  "btn_voice_persona": { "message": "+ Persona from my posts" },
+  "voice_hint": { "message": "Paste your posts with a blank line between them. Or open your own profile on X (the Replies tab works too) and press Collect: TweAI shows that tab, scrolls it for up to 15 seconds and comes back. Edit the list as you like. Only the text in this box is sent, only when you press Build, to the AI you use for replies." },
+  "label_voice_posts": { "message": "My posts" },
+  "ph_voice_posts": { "message": "My posts, a blank line between them…" },
+  "btn_voice_collect": { "message": "Collect from my X tab" },
+  "btn_voice_build": { "message": "Build persona" },
+  "voice_count": {
+    "message": "Posts: $COUNT$ (at least 5 needed, the first 40 are used)",
+    "placeholders": {
+      "count": { "content": "$1", "example": "24" }
+    }
+  },
+  "voice_persona_name": { "message": "My voice" },
+  "msg_voice_collecting": { "message": "Collecting posts from your X tab…" },
+  "msg_voice_open_profile": {
+    "message": "Open your own profile on X in a tab ($PAGE$), then press Collect again. Only your own posts can be collected.",
+    "placeholders": {
+      "page": { "content": "$1", "example": "x.com/yourhandle" }
+    }
+  },
+  "msg_voice_no_posts": { "message": "No posts found on your profile. Paste them here." },
+  "msg_voice_building": { "message": "Building the persona, this can take up to a minute…" },
+  "msg_voice_too_few": { "message": "At least 5 posts are needed to catch your voice." },
+  "msg_voice_ready": { "message": "The draft is in the form above: edit it and press Add." },
+  "msg_voice_failed": { "message": "It did not work: " },
   "section_account_rules_hint": { "message": "Different X accounts can use different personas. If no rule matches, the default persona is used." },
   "btn_add_account_rule": { "message": "+ Add a per-account rule" },
   "label_handle": { "message": "Handle (with @)" },

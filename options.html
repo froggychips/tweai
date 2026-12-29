@@ -1211,6 +1211,33 @@
               </label>
               <button id="cpAdd" class="btn primary" data-i18n="btn_add">Add</button>
             </details>
+            <details id="voiceForm">
+              <summary data-i18n="btn_voice_persona">+ Persona from my posts</summary>
+              <p class="hint" data-i18n="voice_hint">
+                Paste your posts with a blank line between them. Or open your own profile on X (the
+                Replies tab works too) and press Collect: TweAI shows that tab, scrolls it for up to
+                15 seconds and comes back. Edit the list as you like. Only the text in this box is
+                sent, only when you press Build, to the AI you use for replies.
+              </p>
+              <textarea
+                id="voicePosts"
+                rows="8"
+                style="width: 100%"
+                data-i18n-placeholder="ph_voice_posts"
+                data-i18n-aria-label="label_voice_posts"
+                placeholder="My posts, a blank line between them…"
+                aria-label="My posts"
+              ></textarea>
+              <div class="row-btns">
+                <button id="voiceCollect" class="btn" data-i18n="btn_voice_collect">
+                  Collect from my X tab
+                </button>
+                <button id="voiceBuild" class="btn primary" data-i18n="btn_voice_build">
+                  Build persona
+                </button>
+              </div>
+              <div id="voiceStatus" class="hint" role="status"></div>
+            </details>
             <hr style="border: none; border-top: 1px solid var(--border); margin: 12px 0" />
             <p class="hint" data-i18n="section_account_rules_hint">
               Different X accounts can use different personas. If no rule matches, the default

@@ -430,6 +430,94 @@ async function deleteCustomPersona(id) {
   await refreshPersonaUi($('persona').value);
 }
 
+// === Persona from my posts ===
+
+// Posts in the box are separated by blank lines.
+const voicePosts = () =>
+  $('voicePosts')
+    .value.split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+function showVoiceStatus(text) {
+  $('voiceStatus').textContent = text;
+  $('voiceStatus').style.color = '';
+}
+
+function showVoiceCount() {
+  const n = String(voicePosts().length);
+  showVoiceStatus(
+    i18n('voice_count', [n]) || `Posts: ${n} (at least 5 needed, the first 40 are used)`,
+  );
+}
+
+function voiceErrorText(r) {
+  switch (r?.code) {
+    case 'OPEN_OWN_PROFILE': {
+      const page = r.handle ? `x.com/${r.handle}` : 'x.com';
+      return (
+        i18n('msg_voice_open_profile', [page]) ||
+        `Open your own profile on X in a tab (${page}), then press Collect again. Only your own posts can be collected.`
+      );
+    }
+    case 'NO_POSTS':
+      return i18n('msg_voice_no_posts') || 'No posts found on your profile. Paste them here.';
+    case 'TOO_FEW_POSTS':
+      return i18n('msg_voice_too_few') || 'At least 5 posts are needed to catch your voice.';
+    default:
+      return (
+        (i18n('msg_voice_failed') || 'It did not work: ') +
+        String(r?.error || 'error').replace(/^Error:\s*/, '')
+      );
+  }
+}
+
+// Both buttons stay disabled until the request ends, so a second click can't start another one.
+async function voiceRequest(msg, progress, onOk) {
+  const buttons = [$('voiceCollect'), $('voiceBuild')];
+  for (const b of buttons) b.disabled = true;
+  showVoiceStatus(progress);
+  try {
+    const r = await sendMessage(msg);
+    if (r?.ok) onOk(r);
+    else showStatus($('voiceStatus'), false, voiceErrorText(r));
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+const collectVoicePosts = () =>
+  voiceRequest(
+    { type: 'TTA_VOICE_COLLECT' },
+    i18n('msg_voice_collecting') || 'Collecting posts from your X tab…',
+    r => {
+      // A blank line inside a post would split it in two here.
+      const found = r.posts.map(p => p.replace(/\n\s*\n/g, '\n'));
+      // Added to what is already in the box: Posts and Replies can be collected in turn.
+      $('voicePosts').value = [...new Set([...voicePosts(), ...found])].join('\n\n');
+      showVoiceCount();
+    },
+  );
+
+const buildVoicePersona = () =>
+  voiceRequest(
+    { type: 'TTA_VOICE_BUILD', posts: voicePosts() },
+    i18n('msg_voice_building') || 'Building the persona, this can take up to a minute…',
+    r => {
+      // Only a draft in the usual form: the user edits it and presses Add.
+      $('cpLabel').value = i18n('voice_persona_name') || 'My voice';
+      $('cpPrompt').value = r.prompt;
+      $('cpPrompt').rows = 14;
+      $('customPersonaForm').open = true;
+      $('cpPrompt').focus();
+      showStatus(
+        $('voiceStatus'),
+        true,
+        i18n('msg_voice_ready') || 'The draft is in the form above: edit it and press Add.',
+      );
+    },
+  );
+
 // === Per-account personas ===
 
 function renderAccountPrefs() {
@@ -1261,6 +1349,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('bgStyle')?.addEventListener('change', updateAppearancePreview);
   $('persona')?.addEventListener('change', () => updatePersonaHint($('persona').value));
   $('cpAdd').addEventListener('click', addCustomPersona);
+  $('voicePosts').addEventListener('input', showVoiceCount);
+  $('voiceCollect').addEventListener('click', collectVoicePosts);
+  $('voiceBuild').addEventListener('click', buildVoicePersona);
   $('apAdd').addEventListener('click', addAccountPref);
   $('usageReset').addEventListener('click', resetUsage);
   $('healthRun').addEventListener('click', runHealth);
