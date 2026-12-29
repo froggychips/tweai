@@ -56,11 +56,24 @@
   const OWN_UI = '.tta-translation, .tta-compose-line';
   const $$x = (root, sel) => $$(root, sel).filter(el => !el.closest(OWN_UI));
 
-  // Tweet text inside <article>.
+  // The text node of a post: X's testid, else what the lang attribute sits on.
+  const TEXT_BY_TESTID = '[data-testid="tweetText"]';
+  const TEXT_BY_LANG = 'div[dir="auto"][lang], span[dir="auto"][lang]';
+
+  // Whether X's markup is one we know: this post has a familiar author block, or some post on
+  // the page has a familiar text node. If so, a post without one is a photo or a video
+  // without a caption.
+  const isKnownMarkup = article =>
+    Boolean(
+      $(article, '[data-testid="User-Name"], [id$="-author"]') ||
+      $(document, `article :is(${TEXT_BY_TESTID}, ${TEXT_BY_LANG})`),
+    );
+
+  // Tweet text inside <article>; '' for a post without text.
   function findTweetText(article) {
     if (!article) return '';
     // Level 1: data-testid
-    let nodes = $$(article, '[data-testid="tweetText"]');
+    let nodes = $$(article, TEXT_BY_TESTID);
     if (nodes.length) {
       record('tweetText', 'l1');
       return nodes
@@ -69,7 +82,7 @@
         .trim();
     }
     // Level 2: semantics — div[dir="auto"][lang]
-    nodes = $$(article, 'div[dir="auto"][lang], span[dir="auto"][lang]');
+    nodes = $$(article, TEXT_BY_LANG);
     if (nodes.length) {
       record('tweetText', 'l2');
       return nodes
@@ -77,6 +90,8 @@
         .join('\n')
         .trim();
     }
+    // Nothing to read, and not a miss: the guess below would return the name and the date.
+    if (isKnownMarkup(article)) return '';
     // First block with text: X puts the empty avatar column / socialContext first.
     const fallback = $$(article, 'article > div > div > div').find(n => n.innerText?.trim());
     if (fallback?.innerText) {
@@ -89,11 +104,7 @@
 
   // Anchor node for attaching UI on top of a tweet.
   function findTweetAnchor(article) {
-    return (
-      $(article, '[data-testid="tweetText"]') ||
-      $(article, 'div[dir="auto"][lang], span[dir="auto"][lang]') ||
-      article
-    );
+    return $(article, TEXT_BY_TESTID) || $(article, TEXT_BY_LANG) || article;
   }
 
   // Link to the author's profile (href of the form /handle).
@@ -178,9 +189,17 @@
       record('replyButton', 'l1');
       return el;
     }
-    // The action bar is the last ARIA group of a post, reply is the first button in it.
-    const bar = $$x(article, '[role="group"]').pop();
-    el = bar && $(bar, 'button, [role="button"]');
+    // X's new client names its icons. If the one we need is not there, the first button of
+    // the bar may well be Repost, so nothing is pressed.
+    const icons = $$x(article, 'button [data-icon], button use[href^="#icon-"]');
+    if (icons.length) {
+      el = icons.find(icon => icon.matches('[data-icon="icon-reply"], [href="#icon-reply"]'));
+      el = el?.closest('button');
+    } else {
+      // The action bar is the last ARIA group of a post, reply is the first button in it.
+      const bar = $$x(article, '[role="group"]').pop();
+      el = bar && $(bar, 'button, [role="button"]');
+    }
     if (el) {
       record('replyButton', 'l2');
       return el;

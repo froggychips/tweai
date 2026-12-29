@@ -42,6 +42,8 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 - Translation cache: after a change of the browser language old translations came back in the previous one, and long posts with the same first 512 characters shared one translation
 - A post in a language close to yours (Ukrainian for a Russian reader) could be skipped as already translated; a Filipino browser got translations into Finnish
 - The health check no longer hangs on an X tab that Chrome has put to sleep
+- Photos and videos without a caption: the author's name and the date were taken for the text of the post, shown "translated" under it and paid for as an AI request
+- X's new web client: the reply button is found by its icon, so another button is never pressed instead
 - Ad blocker: ads are recognised in every X interface language (X's own markup first, then the label in the post header), including the markup of X's new web client. Posts that merely contain the word "Ad" are no longer hidden
 - Ad blocker: a mode change redraws ads already handled, each ad is counted once, and an element X reuses for an ordinary post is shown again
 - Ad blocker: the placeholder and cat modes hide X's own nodes instead of deleting them, which could break X; switching the blocker off gives the post back
