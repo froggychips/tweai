@@ -51,6 +51,30 @@ test('UI is attached to tweets on boot', async () => {
   assert.equal(env.document.querySelectorAll('.tta-translation').length, 2);
 });
 
+test('a photo without a caption gets no UI, and nothing is sent for translation', async () => {
+  const photo = `
+    <article data-testid="tweet"><div><div><div></div><div>
+      <div data-testid="User-Name"><a href="/bob">Bob</a> @bob · Dec 7</div>
+      <div data-testid="tweetPhoto"><img alt=""></div>
+      <div role="group"><button data-testid="reply">4</button></div>
+    </div></div></div></article>`;
+  const env = loadContentScript(`<main>${photo}${tweet()}</main>`, {
+    onMessage: msg =>
+      msg.type === 'TTA_GET_PREFS'
+        ? { ok: true, prefs: { autoTranslateTweets: true }, uiLang: 'ru' }
+        : { ok: true, text: 'T' },
+  });
+  await env.tick(20);
+  for (const o of env.observed) o.fire();
+  await env.tick(20);
+  assert.equal(env.document.querySelectorAll('.tta-translation').length, 1);
+  const sent = env.messages.filter(m => m.type === 'TTA_TRANSLATE_TWEET');
+  assert.deepEqual(
+    sent.map(m => m.payload.text),
+    ['Hello world'],
+  );
+});
+
 test('incremental scan: tweets added later get UI, existing ones are not duplicated', async () => {
   const env = loadContentScript(`<main id="feed">${tweet()}</main>`);
   await env.tick(20);

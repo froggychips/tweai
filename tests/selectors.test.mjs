@@ -22,6 +22,40 @@ test('selectors.js is idempotent: a second load keeps the first instance', () =>
   env.close();
 });
 
+// --- findTweetText ---
+
+test('findTweetText: testid (l1) → lang (l2) → first block with text (l3) → miss', () => {
+  const cases = {
+    l1: '<article><p data-testid="tweetText" lang="en">Hi</p></article>',
+    l2: '<article><div dir="auto" lang="en">Hi</div></article>',
+    l3: '<article><div><div><div></div><div>Hi</div></div></div></article>',
+    miss: '<article><img alt=""></article>',
+  };
+  for (const [level, body] of Object.entries(cases)) {
+    const { env, S, levelOf } = setup(body);
+    const text = S.findTweetText(env.document.querySelector('article'));
+    assert.deepEqual([text, levelOf('tweetText')], [level === 'miss' ? '' : 'Hi', level]);
+    env.close();
+  }
+});
+
+test('findTweetText: a photo without a caption has no text, and that is not a miss', () => {
+  const photo = author => `
+    <article id="photo"><div><div><div></div><div>${author} · Dec 7<img alt=""></div></div></div></article>`;
+  const pages = {
+    'classic client': photo('<b data-testid="User-Name">Bob @bob</b>'),
+    'new client': photo('<b id="r1-author">Bob @bob</b>'),
+    'unknown author block next to a familiar post':
+      photo('<b>Bob @bob</b>') + '<article><div dir="auto" lang="en">Hi</div></article>',
+  };
+  for (const [name, body] of Object.entries(pages)) {
+    const { env, S, levelOf } = setup(body);
+    const text = S.findTweetText(env.document.getElementById('photo'));
+    assert.deepEqual([text, levelOf('tweetText')], ['', undefined], name);
+    env.close();
+  }
+});
+
 // --- isPromotedPost ---
 
 const promotedCases = [

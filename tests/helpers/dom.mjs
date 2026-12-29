@@ -7,6 +7,18 @@ const read = p => fs.readFileSync(fileURLToPath(new URL('../../' + p, import.met
 const SELECTORS = read('selectors.js');
 const CONTENT = read('content_script.js');
 
+// jsdom doesn't implement innerText.
+function addInnerText(window) {
+  Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
+    get() {
+      return this.textContent;
+    },
+    set(v) {
+      this.textContent = v;
+    },
+  });
+}
+
 /**
  * @param {string} body  HTML placed into <body>
  * @param {object} [opts]
@@ -25,15 +37,7 @@ export function loadContentScript(body, opts = {}) {
     pretendToBeVisual: true,
   });
   const { window } = dom;
-  // jsdom doesn't implement innerText.
-  Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
-    get() {
-      return this.textContent;
-    },
-    set(v) {
-      this.textContent = v;
-    },
-  });
+  addInnerText(window);
   // jsdom has no editing: just enough of it for ttaInsertText. Like in the browser,
   // execCommand types into the focused field and changes the nodes of a rich editor.
   Object.defineProperty(window.HTMLElement.prototype, 'isContentEditable', {
@@ -263,6 +267,7 @@ export function loadScripts(files, opts = {}) {
     virtualConsole,
   });
   const { window } = dom;
+  addInnerText(window);
   const sent = [];
   const listeners = [];
   const local = makeStorageArea(opts.local || {});

@@ -175,6 +175,24 @@ test('findReplyButton: testid (l1) → first button of the action bar (l2) → m
   env.close();
 });
 
+test("findReplyButton: X's new client is read by its icons, another button is never pressed", () => {
+  const post = (id, icons) =>
+    `<article id="${id}"><div role="group">${icons.map(i => `<button>${i}</button>`).join('')}</div></article>`;
+  const sprite = name => `<svg><use href="#icon-${name}"></use></svg>`;
+  const inline = name => `<svg data-icon="icon-${name}"></svg>`;
+  const { env, S, $ } = selectors(
+    post('sprite', [sprite('repost'), sprite('reply'), sprite('heart')]) +
+      post('inline', [inline('repost'), inline('reply')]) +
+      post('none', [sprite('repost'), sprite('heart')]),
+  );
+  assert.ok(S.findReplyButton($('sprite')).querySelector('[href="#icon-reply"]'));
+  assert.ok(S.findReplyButton($('inline')).querySelector('[data-icon="icon-reply"]'));
+  assert.equal(S.findReplyButton($('none')), null);
+  const { l2, miss } = S._getHealth().replyButton;
+  assert.deepEqual([l2, miss], [2, 1]);
+  env.close();
+});
+
 test('replyBoxLookup: a new dialog wins; boxes that were already there are not taken', () => {
   const { env, S, $ } = selectors(`
     <main>${COMPOSER}<article id="post"></article></main>
