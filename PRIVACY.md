@@ -29,6 +29,8 @@ When you trigger Translate, Explain, AI Reply, the Composer, Build persona, a ke
 
 The request contains the tweet text (and, with Deep context, the author's recent tweets / profile bio), your prompt, and your API key for that provider. Nothing passes through any server we control — there is no server we control.
 
+Editing or translating a draft sends that draft too. For direct messages only the prompt you type (and the draft, when you edit it) is sent; the conversation is not read. If X's text field can't be filled, TweAI writes the reply to your clipboard; it never reads the clipboard.
+
 Language detection for auto-translation is local: TweAI reads the `lang` attribute X puts on a post and otherwise asks Chrome (`chrome.i18n.detectLanguage`); neither sends anything. Posts recognised as being in your target language or in a language you excluded are not sent for automatic translation. Clicking 🌐 under a post translates it on request.
 
 **Persona from my posts**: Collect reads up to 30 of your own posts from your open X profile tab into a text box; nothing leaves the browser at that point. Build persona sends the text in that box (up to 40 posts, about 12,000 characters) to the provider you use for replies. The posts are not stored; the persona you save may quote a few of them.

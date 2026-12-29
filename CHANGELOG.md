@@ -6,6 +6,9 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 
 ### Added
 
+- Draft edits: **Shorter**, **Sharper**, **Another angle** under a finished draft, **↩** brings the previous one back. Each edit is one AI call
+- Options → AI Assistant → **Reply language**: _Same as the tweet_ (default) or _Mine, translated on insert_. With the default, drafts in a language other than yours get a **show translation** link
+- DMs: type a prompt and press Enter for a draft, **Insert** puts it into the message box. The conversation is neither read nor sent
 - Options → Translate tweets → **Translate from**: auto-translate every language except the ticked ones, or only the ticked ones. Nothing ticked = every foreign language, as before
 - Options → My personas → **Persona from my posts**: paste your posts or collect up to 30 from your own X profile tab, edit the list, and the provider you use for replies drafts a persona in your voice. The draft lands in the "Create a persona" form; nothing is saved until you press Add. Other people's profiles are refused
 - Options → Spending limit shows spending for today, 7 and 30 days in tokens and US dollars, with a breakdown by model. Amounts come from the provider's response (Grok, OpenRouter) or are estimated from list prices; you can enter your own price for other models (0 on Gemini's free tier). Local Custom servers cost 0; models without a known price are marked "price unknown"
@@ -13,6 +16,10 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 
 ### Changed
 
+- Drafts are written in the tweet's language right away instead of being translated on insert (the old way is _Mine_ in **Reply language**)
+- ✍️ prompt: the reply appears in the draft area and the prompt stays in its field; **AI Reply** uses the prompt too
+- **Tweet** is disabled until there is a draft
+- The model is no longer told to hide that it is an AI; it is only asked for the bare reply text
 - The install prompt no longer says "Read your browsing history": the `tabs`, `webNavigation`, `activeTab` and `alarms` permissions are gone, nothing needed them
 - Explain uses the streaming transport: up to 120 s until the first text, then up to 30 s between chunks
 - The post language is read from the `lang` attribute X sets, then from Chrome's local detector; posts already in the target language are no longer sent for auto-translation
@@ -21,6 +28,11 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 
 ### Fixed
 
+- **Tweet** put the draft, or an error message, into TweAI's own hidden prompt field. It now waits for X's reply box and never writes into "What's happening"; if the box doesn't open, the reply is copied to the clipboard
+- Inserting text crashed X's editor: rich editors now get a paste event instead of `execCommand`
+- The ✍️ prompt was ignored without Deep and sent as untrusted data with it
+- DMs: Enter in the prompt did nothing; without `data-testid`, prompt lines kept nesting into each other
+- Diagnostics: every new post added false `dmComposer` misses to the selector statistics
 - A timed-out AI request is no longer sent again (it could be billed up to three times). The limit is 60 s and covers the response body
 - A finished answer no longer turns into a timeout error when the server keeps the connection open after its last event
 - Gemini: reasoning could be shown instead of the answer; reasoning tokens now count toward usage (also for Grok)
@@ -32,6 +44,7 @@ All notable changes to TweAI are documented here. Format follows [Keep a Changel
 
 ### Tooling
 
+- e2e: the way of a reply (home, status page, DM) on a miniature of X's editor that breaks when its DOM is changed from outside
 - Dependabot also watches the root `package.json`; jsdom 26 → 29 (clears the `parse5` advisory, dev only)
 
 ## [1.12.0] - 2026-12-08
