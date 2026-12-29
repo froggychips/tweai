@@ -1206,6 +1206,52 @@
             >
               ↺ Reset counter
             </button>
+            <table class="usage-table">
+              <thead>
+                <tr>
+                  <th data-i18n="usage_spending">Spending</th>
+                  <th data-i18n="usage_calls">Requests</th>
+                  <th data-i18n="usage_tokens">Tokens</th>
+                  <th data-i18n="usage_cost">Cost (estimate)</th>
+                </tr>
+              </thead>
+              <tbody id="usagePeriods">
+                <tr>
+                  <td data-i18n="usage_today">Today</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td data-i18n="usage_7_days">7 days</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td data-i18n="usage_30_days">30 days</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+            <details id="usageByModel" hidden>
+              <summary data-i18n="usage_by_model">By model, 30 days</summary>
+              <table class="usage-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="usage_model">Model</th>
+                    <th data-i18n="usage_calls">Requests</th>
+                    <th data-i18n="usage_tokens_in_out">Tokens: in / out</th>
+                    <th data-i18n="usage_cost">Cost (estimate)</th>
+                    <th data-i18n="usage_price">USD per 1M tokens: in / out</th>
+                  </tr>
+                </thead>
+                <tbody id="usageModels"></tbody>
+              </table>
+              <p id="usageNote" class="hint"></p>
+            </details>
           </section>
 
           <!-- 3b. Storage -->

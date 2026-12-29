@@ -54,7 +54,8 @@ function makeArea(data, quota, runtime) {
  * @param {object} [opts.sync]  initial chrome.storage.sync
  * @param {object} [opts.local] initial chrome.storage.local
  * @param {(req: {url: string, headers: object, body: any}) => {status?: number, json?: any, text?: string, sse?: string[], hang?: boolean, pending?: boolean}} [opts.respond]
- *   sse: response body streamed as these chunks; hang: body stays open until the request is aborted;
+ *   sse: response body streamed as these chunks (an array or an async generator);
+ *   hang: body stays open until the request is aborted;
  *   pending: no response at all until the request is aborted (then fetch rejects)
  * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
  * @param {object[]} [opts.tabs]
@@ -99,10 +100,10 @@ export function loadBackground(opts = {}) {
           onConnect = f;
         },
       },
+      getPlatformInfo: cb => cb?.({ os: 'mac' }),
       openOptionsPage: async () => {},
       getManifest: () => ({ version: '0.0.0-test' }),
     },
-    alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
     i18n: {
       getUILanguage: () => 'en',
       getMessage: () => '',
@@ -122,26 +123,25 @@ export function loadBackground(opts = {}) {
     const req = { url: String(url), headers: init.headers || {}, body };
     requests.push(req);
     const r = respond(req) || {};
-    if (r.pending) {
-      return new Promise((_, reject) =>
+    const untilAborted = () =>
+      new Promise((_, reject) =>
         init.signal?.addEventListener('abort', () => {
           req.aborted = true;
           reject(new Error('AbortError'));
         }),
       );
-    }
+    if (r.pending) return untilAborted();
     const status = r.status || 200;
     let stream;
     if (r.sse) {
       const enc = new TextEncoder();
-      const chunks = r.sse.map(c => (typeof c === 'string' ? enc.encode(c) : c));
       stream = new ReadableStream({
-        start(ctl) {
+        async start(ctl) {
           init.signal?.addEventListener('abort', () => {
             req.aborted = true;
             ctl.error(new Error('AbortError'));
           });
-          for (const c of chunks) ctl.enqueue(c);
+          for await (const c of r.sse) ctl.enqueue(typeof c === 'string' ? enc.encode(c) : c);
           if (!r.hang) ctl.close();
         },
       });
@@ -149,8 +149,9 @@ export function loadBackground(opts = {}) {
     return {
       ok: status >= 200 && status < 300,
       status,
+      headers: new Map([['content-type', r.sse ? 'text/event-stream' : 'application/json']]),
       body: stream,
-      json: async () => r.json,
+      json: async () => (r.hang ? untilAborted() : r.json),
       text: async () => r.text ?? JSON.stringify(r.json ?? ''),
     };
   };
@@ -164,6 +165,9 @@ export function loadBackground(opts = {}) {
     console: { ...console, info() {}, warn() {} },
     setTimeout: fastSetTimeout,
     clearTimeout,
+    // unref: a request that never ends must fail the test, not hang the run.
+    setInterval: (fn, ms) => setInterval(fn, ms).unref(),
+    clearInterval,
     AbortController,
     AbortSignal,
     structuredClone,

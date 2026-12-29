@@ -113,7 +113,9 @@ test('port: OpenAI reply streams deltas, request has stream + include_usage, usa
   assert.equal(body.stream, true);
   assert.deepEqual(body.stream_options, { include_usage: true });
   assert.equal(body.temperature, 0.7);
-  assert.deepEqual(bg.local[today()], { input: 5, output: 7, calls: 1 });
+  assert.deepEqual(bg.local[today()].models, {
+    'grok:grok-4.3': { input: 5, output: 7, calls: 1 },
+  });
 });
 
 test('port: Gemini reply uses streamGenerateContent?alt=sse and counts usageMetadata', async () => {
@@ -135,7 +137,9 @@ test('port: Gemini reply uses streamGenerateContent?alt=sse and counts usageMeta
     'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse',
   );
   assert.equal(bg.requests[0].headers['x-goog-api-key'], 'AIza');
-  assert.deepEqual(bg.local[today()], { input: 9, output: 3, calls: 1 });
+  assert.deepEqual(bg.local[today()].models, {
+    'gemini:gemini-3.5-flash-lite': { input: 9, output: 3, calls: 1 },
+  });
 });
 
 test('port: senders from other sites are rejected before any AI call', async () => {
@@ -316,7 +320,9 @@ test('port: Claude reply streams, request has stream:true and no temperature, us
   assert.equal(headers['x-api-key'], 'sk-ant');
   assert.equal(body.stream, true);
   assert.equal('temperature' in body, false);
-  assert.deepEqual(bg.local[today()], { input: 11, output: 4, calls: 1 });
+  assert.deepEqual(bg.local[today()].models, {
+    'anthropic:claude-haiku-5-5': { input: 11, output: 4, calls: 1 },
+  });
 });
 
 test('port: Stop also aborts the one-shot fallback (provider without a stream hook)', async () => {

@@ -109,6 +109,45 @@ input[type='checkbox'] {
   opacity: 0.7;
 }
 
+/* Spending tables */
+.usage-table {
+  width: 100%;
+  margin: 10px 0 4px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.usage-table th,
+.usage-table td {
+  padding: 5px 10px 5px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.usage-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+#usageByModel {
+  overflow-x: auto;
+}
+#usageModels td {
+  white-space: nowrap;
+}
+#usageModels td:first-child {
+  min-width: 130px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.usage-price {
+  display: flex;
+  gap: 6px;
+}
+.usage-price input {
+  width: 64px;
+  flex: none;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
 #testResult {
   margin-top: 8px;
 }
