@@ -256,6 +256,22 @@ test('health check: no X tab is a warning, not a failure', async () => {
   assert.equal(x.warn, true);
 });
 
+test('health check: a sleeping X tab is not probed, the script would never return', async () => {
+  const asleep = [
+    xTab('https://x.com/frozen', { id: 2, active: false, lastAccessed: 9, frozen: true }),
+    xTab('https://x.com/discarded', { id: 3, active: false, lastAccessed: 8, discarded: true }),
+  ];
+  const xCheck = async tabs => {
+    const r = await loadBackground({ tabs }).send({ type: 'TTA_HEALTH_CHECK' });
+    return r.checks.find(c => c.name === 'X / Twitter tab');
+  };
+  const awake = xTab('https://x.com/home', { id: 4, active: false, lastAccessed: 1 });
+  assert.equal((await xCheck([...asleep, awake])).detail, 'https://x.com/home');
+  const none = await xCheck(asleep);
+  assert.equal(none.warn, true);
+  assert.match(none.detail, /put it to sleep/);
+});
+
 // === Secrets storage (docs/adr/0001-secrets-storage.md) ===
 
 const options = { id: 'self' };

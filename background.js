@@ -207,12 +207,6 @@ const VOICE_MAX_POSTS = 40;
 const VOICE_MAX_CHARS = 12000;
 const VOICE_MAX_POST_CHARS = 1000; // a few long posts must not push out the rest
 const VOICE_COLLECT = { max: 30, timeoutMs: 15000, stepMs: 500 };
-const VOICE_TAB_URLS = [
-  'https://x.com/*',
-  'https://*.x.com/*',
-  'https://twitter.com/*',
-  'https://*.twitter.com/*',
-];
 
 // Both functions below run in the X tab via scripting.executeScript, in the isolated
 // world where selectors.js lives. No closures: Chrome serializes them.
@@ -285,15 +279,27 @@ async function collectOwnPosts({ handle, max, timeoutMs, stepMs }) {
   return [...posts.values()].slice(0, max);
 }
 
+// Open X tabs, the most recently used first. Tabs that Chrome has put to sleep are left
+// out: a script sent to one doesn't return until it wakes up.
+async function awakeXTabs() {
+  const tabs = await chrome.tabs.query({
+    url: [
+      'https://x.com/*',
+      'https://*.x.com/*',
+      'https://twitter.com/*',
+      'https://*.twitter.com/*',
+    ],
+  });
+  return tabs
+    .filter(t => !t.discarded && !t.frozen)
+    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+}
+
 // Most recently used X tab that shows the signed-in user's own profile. handle is
 // returned even without such a tab, so the UI can say which page to open.
 async function findOwnProfileTab() {
-  const tabs = (await chrome.tabs.query({ url: VOICE_TAB_URLS }))
-    // A script sent to a tab that Chrome has put to sleep doesn't return until it wakes up.
-    .filter(t => !t.discarded && !t.frozen)
-    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
   let handle = null;
-  for (const tab of tabs) {
+  for (const tab of await awakeXTabs()) {
     try {
       const target = { tabId: tab.id };
       // Does nothing if the tab has it already. Tabs opened before the extension was
@@ -1704,23 +1710,14 @@ const handlers = {
     try {
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       let tab = active?.url && X_URL_RE.test(active.url) ? active : null;
-      if (!tab) {
-        const xTabs = await chrome.tabs.query({
-          url: [
-            'https://x.com/*',
-            'https://*.x.com/*',
-            'https://twitter.com/*',
-            'https://*.twitter.com/*',
-          ],
-        });
-        tab = xTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] || null;
-      }
+      if (!tab) [tab] = await awakeXTabs();
       if (!tab) {
         checks.push({
           name: 'X / Twitter tab',
           ok: false,
           warn: true,
-          detail: 'no open x.com tab — open x.com and run the check again to test page selectors',
+          detail:
+            'no x.com tab, or Chrome has put it to sleep — open x.com and run the check again to test page selectors',
         });
       } else {
         checks.push({ name: 'X / Twitter tab', ok: true, detail: tab.url.slice(0, 120) });
