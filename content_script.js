@@ -616,6 +616,47 @@ document.addEventListener(
   true,
 );
 
+// === Post language ===
+
+// ISO 639-1 code from a language tag, or null. X tags posts that have no language
+// (media, links or hashtags only) with three-letter codes: und, zxx, qme, qht, qam, art.
+const LEGACY_LANG_CODES = { iw: 'he', in: 'id' };
+function langCode(tag) {
+  const code = String(tag || '')
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  if (!/^[a-z]{2}$/.test(code)) return null;
+  return LEGACY_LANG_CODES[code] || code;
+}
+
+// The language X detected for the post (`lang` on the text node), or null if unknown.
+function tweetLang(article) {
+  return langCode(TTASelectors.findTweetAnchor(article).getAttribute('lang'));
+}
+
+// Chrome's local detector, for posts X did not tag. null unless Chrome is confident.
+function detectLangLocal(text) {
+  return new Promise(resolve => {
+    try {
+      chrome.i18n.detectLanguage(text, r =>
+        resolve(r?.isReliable ? langCode(r.languages?.[0]?.language) : null),
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// Whether auto-translate should handle a post in this language. An unknown language
+// goes through: the background still skips posts it finds to be in the target language.
+function wantsAutoTranslate(lang, target, prefs) {
+  if (!lang) return true;
+  if (lang === target) return false;
+  const picked = prefs?.autoTranslateLangs || [];
+  if (!picked.length) return true;
+  return picked.includes(lang) === (prefs.autoTranslateMode === 'only');
+}
+
 // === Translation queue ===
 // IntersectionObserver starts a translation for every post that scrolls into view;
 // with fast scrolling that's dozens of concurrent AI requests (and 429s with retries).
@@ -652,7 +693,13 @@ function requestTranslation(key, text, target) {
 }
 
 // === Action handlers ===
-async function runTranslate(block, text, target) {
+// Nothing was translated automatically: leave 🌐 to do it by hand, not a pending "…".
+function offerManualTranslate(block, text = '—') {
+  block.querySelector('[data-tta-act="translate"]').textContent = '🌐';
+  block.querySelector('[data-tta-translation]').textContent = text;
+}
+
+async function runTranslate(block, text, target, { manual = false } = {}) {
   const transEl = block.querySelector('[data-tta-translation]');
   const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
   const cached = await cacheGet(key);
@@ -664,16 +711,19 @@ async function runTranslate(block, text, target) {
   try {
     const r = await requestTranslation(key, text, target);
     if (r?.ok && r.skipped) {
-      // Tweet is already in the target language — don't show a translation.
-      transEl.textContent = '';
+      // Already in the target language. A click still deserves an answer.
+      offerManualTranslate(
+        block,
+        manual ? t('cs_same_lang', 'Already in your target language') : undefined,
+      );
     } else if (r?.ok) {
       transEl.textContent = r.text;
-      await cacheSet(key, r.text);
+      cacheSet(key, r.text).catch(() => {}); // a failed cache write must not hide the translation
     } else {
-      transEl.textContent = failText('cs_translation_failed', 'Translation failed', r);
+      offerManualTranslate(block, failText('cs_translation_failed', 'Translation failed', r));
     }
   } catch {
-    transEl.textContent = t('cs_translation_failed', 'Translation failed');
+    offerManualTranslate(block, t('cs_translation_failed', 'Translation failed'));
   }
 }
 
@@ -797,9 +847,11 @@ async function attachToTweet(article) {
     delete article.__ttaAttached;
     return;
   }
-  const { prefs } = await getPrefs();
-  const auto = !!prefs?.autoTranslateTweets;
+  const { prefs, uiLang } = await getPrefs();
   const defaultIso = prefs?.targetLanguage || 'auto';
+  const target = langCode(defaultIso === 'auto' ? uiLang : defaultIso);
+  const lang = tweetLang(article);
+  const auto = !!prefs?.autoTranslateTweets && wantsAutoTranslate(lang, target, prefs);
 
   const block = buildBlock(auto, prefs?.replyStyle);
   applyPrefsToBlock(block, prefs || {});
@@ -819,21 +871,22 @@ async function attachToTweet(article) {
     submenu.querySelector('.tta-reply-out')?.remove();
   }
 
+  translateBtn.addEventListener('click', () =>
+    runTranslate(block, txt, defaultIso, { manual: true }),
+  );
   if (auto) {
     const io = new IntersectionObserver(
-      entries => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            runTranslate(block, txt, defaultIso);
-            io.disconnect();
-          }
-        }
+      async entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        io.disconnect();
+        // X did not name the language: ask Chrome before paying for a translation.
+        if (!lang && !wantsAutoTranslate(await detectLangLocal(txt), target, prefs))
+          return offerManualTranslate(block);
+        runTranslate(block, txt, defaultIso);
       },
       { threshold: 0.1 },
     );
     io.observe(block);
-  } else {
-    translateBtn?.addEventListener('click', () => runTranslate(block, txt, defaultIso));
   }
 
   // Explain

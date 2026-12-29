@@ -14,6 +14,9 @@ const CONTENT = read('content_script.js');
  * @param {(msg: any) => any} [opts.onMessage]  background stub; may return a Promise
  * @param {(msg: any, port: {post: (m: any) => void, disconnected: boolean}) => any} [opts.onStream]
  *   stub for the 'tta-stream' port; by default answers from onMessage as a single chunk
+ * @param {(text: string) => {isReliable: boolean, languages: {language: string}[]}} [opts.detect]
+ *   chrome.i18n.detectLanguage; not confident by default
+ * @param {(key: string) => string} [opts.getMessage]  chrome.i18n.getMessage
  */
 export function loadContentScript(body, opts = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><html><body>${body}</body></html>`, {
@@ -122,7 +125,11 @@ export function loadContentScript(body, opts = {}) {
         },
       },
     },
-    i18n: { getMessage: () => '' },
+    i18n: {
+      getMessage: opts.getMessage || (() => ''),
+      detectLanguage: (text, cb) =>
+        cb(opts.detect ? opts.detect(text) : { isReliable: false, languages: [] }),
+    },
   };
   window.eval(SELECTORS);
   window.eval(CONTENT);
@@ -139,11 +146,17 @@ export function loadContentScript(body, opts = {}) {
   };
 }
 
-export const tweet = ({ handle = 'alice', text = 'Hello world', extra = '', social = '' } = {}) => `
+export const tweet = ({
+  handle = 'alice',
+  text = 'Hello world',
+  extra = '',
+  social = '',
+  lang = 'en',
+} = {}) => `
   <article data-testid="tweet" role="article">
     ${social ? `<div data-testid="socialContext">${social}</div>` : ''}
     <div data-testid="User-Name"><a href="/${handle}">${handle}</a></div>
-    ${text ? `<div data-testid="tweetText" lang="en">${text}</div>` : ''}
+    ${text ? `<div data-testid="tweetText"${lang ? ` lang="${lang}"` : ''}>${text}</div>` : ''}
     ${extra}
     <button data-testid="reply"></button>
   </article>`;

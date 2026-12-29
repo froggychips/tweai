@@ -91,6 +91,36 @@
         min-width: 140px;
       }
 
+      /* ── auto-translate languages ─── */
+      #translate-extra select {
+        min-width: 0; /* long mode names must not push the select out of a narrow card */
+      }
+      .lang-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .lang-chips .lang-chip {
+        gap: 5px;
+        align-items: center;
+        padding: 3px 10px 3px 7px;
+        border: 1px solid #374151;
+        border-radius: 99px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .lang-chips .lang-chip:has(input:checked) {
+        border-color: #2563eb;
+        background: #2563eb33;
+      }
+      .lang-chips .lang-chip > span {
+        min-width: 0;
+        padding: 0;
+      }
+      .lang-chips .lang-chip input {
+        margin: 0;
+      }
+
       /* ── big toggle ─── */
       .big-toggle {
         width: 52px;
@@ -914,6 +944,27 @@
                 <option value="uk">Українська</option>
               </select>
             </label>
+            <label>
+              <span data-i18n="label_translate_from">Translate from</span>
+              <select id="autoTranslateMode">
+                <option value="except" data-i18n="translate_from_except">
+                  All languages except the ticked ones
+                </option>
+                <option value="only" data-i18n="translate_from_only">
+                  Only the ticked languages
+                </option>
+              </select>
+            </label>
+            <div
+              id="autoTranslateLangs"
+              class="lang-chips"
+              role="group"
+              data-i18n-aria-label="label_translate_from"
+              aria-label="Translate from"
+            >
+              <!-- filled from the #targetLanguage options -->
+            </div>
+            <div id="autoTranslateLangsHint" class="hint" style="padding-left: 2px"></div>
           </div>
           <!-- hidden for save/load compat -->
           <input type="checkbox" id="autoTranslateTweets" hidden />

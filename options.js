@@ -164,6 +164,8 @@ const baseDefaults = {
   googleApiKey: '',
   // Timeline
   autoTranslateTweets: true,
+  autoTranslateMode: 'except',
+  autoTranslateLangs: [],
   targetLanguage: 'auto',
   // Personas
   persona: 'default',
@@ -307,6 +309,8 @@ async function load() {
   const savedLang = prefs.targetLanguage || 'auto';
   $('targetLanguage').value = savedLang;
   if (!$('targetLanguage').value) $('targetLanguage').value = 'auto';
+  $('autoTranslateMode').value = prefs.autoTranslateMode === 'only' ? 'only' : 'except';
+  renderTranslateLangs(prefs.autoTranslateLangs || []);
   $('translationProvider').value = prefs.translationProvider || 'openai';
   $('googleApiKey').value = prefs.googleApiKey || '';
   // Appearance
@@ -485,6 +489,49 @@ async function deleteAccountPref(handle) {
   renderAccountPrefs();
 }
 
+// === Auto-translate languages ===
+
+// The same languages as in "Translate to", so options.html keeps a single list.
+function renderTranslateLangs(picked) {
+  const box = $('autoTranslateLangs');
+  clear(box);
+  for (const { value, textContent } of $('targetLanguage').options) {
+    if (value === 'auto') continue;
+    const chip = document.createElement('label');
+    chip.className = 'lang-chip';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = value;
+    input.checked = picked.includes(value);
+    const name = document.createElement('span');
+    name.textContent = textContent.trim();
+    chip.append(input, name);
+    box.appendChild(chip);
+  }
+  updateTranslateLangsHint();
+}
+
+function pickedTranslateLangs() {
+  return [...$('autoTranslateLangs').querySelectorAll('input:checked')].map(i => i.value);
+}
+
+function updateTranslateLangsHint() {
+  let text;
+  if ($('autoTranslateMode').value !== 'only')
+    text =
+      i18n('translate_from_except_hint') ||
+      'Tick the languages you read yourself: posts in them stay as they are. 🌐 under a post still translates it on demand.';
+  else if (pickedTranslateLangs().length)
+    text =
+      i18n('translate_from_only_hint') ||
+      'Posts in other languages stay as they are. 🌐 under a post still translates it on demand.';
+  else
+    text =
+      i18n('translate_from_only_empty') ||
+      'No language is ticked yet, so every post is translated. Tick the ones you need.';
+  $('autoTranslateLangsHint').textContent = text;
+}
+
 // === Token budget ===
 
 async function refreshUsage() {
@@ -645,6 +692,8 @@ async function saveFields() {
     replyProvider: $('replyProvider').value,
     // Translation
     autoTranslateTweets: $('autoTranslateTweets').checked,
+    autoTranslateMode: $('autoTranslateMode').value,
+    autoTranslateLangs: pickedTranslateLangs(),
     targetLanguage: $('targetLanguage').value,
     translationProvider: $('translationProvider').value,
     googleApiKey: $('googleApiKey').value.trim(),
@@ -1185,6 +1234,9 @@ document.addEventListener('DOMContentLoaded', () => {
     syncToggleButtons();
     save();
   });
+
+  for (const id of ['autoTranslateMode', 'autoTranslateLangs'])
+    $(id).addEventListener('change', updateTranslateLangsHint);
 
   // Ad big toggle
   $('toggle-ad')?.addEventListener('click', () => {

@@ -302,6 +302,8 @@ const baseDefaults = {
 
   // Timeline
   autoTranslateTweets: true,
+  autoTranslateMode: 'except', // 'except' | 'only' the languages in autoTranslateLangs
+  autoTranslateLangs: [], // ISO 639-1; empty = translate every foreign language
   targetLanguage: 'auto',
 
   // Personas
