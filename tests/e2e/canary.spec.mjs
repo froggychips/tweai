@@ -127,6 +127,45 @@ for (const [pageName, spec] of Object.entries(PAGES)) {
   }
 }
 
+test('ad blocker: hides ads added to the timeline, leaves ordinary posts alone', async ({
+  context,
+  sw,
+}) => {
+  await sw.evaluate(() => chrome.storage.local.set({ adBlockerEnabled: true }));
+  const { page } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(page.locator('article .tta-translation')).toHaveCount(3);
+  await page.evaluate(() => {
+    // Copies of an ordinary post turned into ads: X's tracking wrapper around the post,
+    // and a label in the header that shows up after the post itself.
+    const cell = document.querySelector('[data-testid="cellInnerDiv"]');
+    const copy = id => {
+      const clone = cell.cloneNode(true);
+      clone.querySelector('.tta-translation')?.remove();
+      clone.querySelector('article').id = id;
+      cell.after(clone);
+      return clone.querySelector('article');
+    };
+    const wrapped = copy('wrapped');
+    const wrapper = document.createElement('div');
+    wrapper.dataset.testid = 'placementTracking';
+    wrapped.replaceWith(wrapper);
+    wrapper.append(wrapped);
+    const labelled = copy('labelled');
+    setTimeout(() => {
+      const label = document.createElement('div');
+      label.innerHTML = '<span>Реклама</span>';
+      labelled.querySelector('[data-testid="User-Name"]').after(label);
+    }, 200);
+  });
+  await expect(page.locator('#wrapped')).toBeHidden();
+  await expect(page.locator('#labelled')).toBeHidden();
+  const ordinary = page.locator('article:not([id])');
+  await expect(ordinary).toHaveCount(3);
+  for (const post of await ordinary.all()) await expect(post).toBeVisible();
+  const { blockedAdsCount } = await sw.evaluate(() => chrome.storage.local.get('blockedAdsCount'));
+  expect(blockedAdsCount).toBe(2);
+});
+
 test('Explain and AI Reply work end-to-end with stubbed providers (quote tweet)', async ({
   context,
   sw,

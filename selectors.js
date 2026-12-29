@@ -190,35 +190,114 @@
   // which older X builds and some A/B variants have used.
   const PROMOTED_MARKERS =
     '[data-testid="promoted-badge"], [data-promoted="true"], [data-ad="true"]';
-  // Localized "Ad" / "Promoted" labels that X renders as a bare <span>.
-  const PROMOTED_LABELS = new Set([
-    'Ad',
-    'Reklam',
-    'Sponsored',
-    'Promoted',
-    'Tanıtılan',
-    'Öne Çıkarılan',
-  ]);
+
+  // X's classic client wraps every ad in a tracking element. The same testid *inside*
+  // a post means nothing: organic videos and follow buttons carry it too.
+  const PROMOTED_WRAPPER = '[data-testid="placementTracking"]';
+
+  // X's new web client has no testids. These signs are read off its own code
+  // (abs.twimg.com/x-web, December 2026) and mean the same in every language.
+  const PROMOTED_SIGNS = [
+    'a[id$="-social"]', // "Ad", linked to the advertiser; reposts and pins put the id on a div / span
+    '[id$="-promoted"]:not(:empty)', // the same label in slightly older builds
+    'article > span [data-icon="icon-rocket"]', // "Boosted by ..."
+    'article > button [data-icon="icon-rocket"]',
+    '[id$="-attachments"] a[href*="twclid="]', // click id X adds to the links of an ad's card
+  ].join(', ');
+
+  // The word "Ad" in every interface language, copied from X's own string catalogs
+  // (abs.twimg.com, December 2026). Take new ones from there too: X's wording often
+  // differs from the dictionary ("Publicités", not "Publicité").
+  const PROMOTED_LABELS = new Set(
+    (
+      'Ad|Реклама|Anuncio|Anúncio|Publicités|Anzeige|Annuncio|Reklam|Reklama|Advertentie|' +
+      'Iklan|Quảng cáo|广告|廣告|広告|광고|विज्ञापन|الإعلان|โฆษณา|বিজ্ঞাপন|Anunci|Reklamy|Annonce|' +
+      'Διαφήμιση|آگهی|Mainos|જાહેરાત|מודעה|Oglas|Hirdetés|ಜಾಹೀರಾತು|जाहिराती|Annonse|' +
+      'Reclamă|Оглас|Annons|விளம்பரம்|اشتہار|' +
+      // Labels of older X builds.
+      'Promoted|Sponsored|Tanıtılan|Öne Çıkarılan'
+    ).split('|'),
+  );
+
+  // Where the author's own content starts: the label always stands above it.
+  const POST_BODY = [
+    '[data-testid="tweetText"]',
+    'div[dir="auto"][lang]',
+    'span[dir="auto"][lang]',
+    '[data-testid="tweetPhoto"]',
+    '[data-testid="videoPlayer"]',
+    '[data-testid="card.wrapper"]',
+    '[id$="-text"]', // new client
+    '[id$="-attachments"]',
+    '[role="group"]', // the action bar
+  ].join(', ');
+
+  // Header parts whose text is not X's label: names, links, buttons, quotes, our own block.
+  const NOT_A_LABEL =
+    'a, button, [role="link"], [role="button"], [data-testid="User-Name"], [id$="-author"], ' +
+    '[data-testid="socialContext"], [data-slot="embedded-tweet-frame"], .tta-translation';
+
+  // The whole post an element belongs to: in the new client a repost is an article
+  // inside an article.
+  function outermostPost(el) {
+    let post = null;
+    for (let a = el.closest?.('article'); a; a = a.parentElement?.closest('article')) post = a;
+    return post;
+  }
+
+  // New client: the label is a link to the advertiser right before the "More" button.
+  function hasAdvertiserLink(article) {
+    return $$(article, 'button use[href="#icon-more-dots-hor"]').some(icon => {
+      const link = icon.closest('button').previousElementSibling;
+      return Boolean(link?.matches('a[href]') && /^\/\w{1,20}$/.test(link.getAttribute('href')));
+    });
+  }
+
+  // Looks for X's label in the post header only, so a post that says "Ad", an author
+  // called "Ad" or a quoted ad never match.
+  function hasPromotedLabel(article) {
+    const body = $(article, POST_BODY);
+    const texts = document.createTreeWalker(article, window.NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const node = texts.currentNode;
+      const inHeader =
+        !body || node.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (!inHeader) return false;
+      const host = node.parentElement;
+      if (!PROMOTED_LABELS.has(node.data.trim()) || textOf(host) !== node.data.trim()) continue;
+      const excluded = host.closest(NOT_A_LABEL);
+      // The post itself may sit inside a link: only what is within the article counts.
+      if (!excluded || excluded === article || !article.contains(excluded)) return true;
+    }
+    return false;
+  }
 
   // True when the post is an ad. Only hits are recorded: most posts are not
   // ads, so a miss here is the normal case, not a sign of a broken selector.
+  //   1) X's markup, the same in every interface language
+  //   2) the label in the post header
+  //   3) a telling class name
   function isPromotedPost(article) {
     if (!article) return false;
     try {
+      const wrapper = article.closest(PROMOTED_WRAPPER);
+      const cell = article.closest('[data-testid="cellInnerDiv"]');
       if (
         article.getAttribute('data-testid') === 'promoted-tweet' ||
-        $(article, PROMOTED_MARKERS)
+        (wrapper && (!cell || cell.contains(wrapper))) ||
+        $(article, `${PROMOTED_MARKERS}, ${PROMOTED_SIGNS}`) ||
+        hasAdvertiserLink(article)
       ) {
         record('promotedPost', 'l1');
         return true;
       }
-      for (const span of $$(article, 'span')) {
-        if (PROMOTED_LABELS.has((span.textContent || '').trim())) {
-          record('promotedPost', 'l2');
-          return true;
-        }
+      if (hasPromotedLabel(article)) {
+        record('promotedPost', 'l2');
+        return true;
       }
-      if (/\bpromoted\b|\bad\b/i.test(String(article.className || ''))) {
+      // Our own classes (tta-ad-blocked) are not X's.
+      const classes = String(article.className || '').replace(/\btta-\S+/g, '');
+      if (/\bpromoted\b|\bad\b/i.test(classes)) {
         record('promotedPost', 'l3');
         return true;
       }
@@ -226,17 +305,20 @@
     return false;
   }
 
-  // Timeline posts the ad blocker inspects.
+  // Timeline posts for the ad blocker: the post `root` belongs to, else the posts inside it.
   function findPostArticles(root) {
-    return $$(root, 'article');
+    const own = outermostPost(root);
+    return own ? [own] : $$(root, 'article').filter(a => outermostPost(a) === a);
   }
 
-  // Containers of every explicit ad marker on the page: the post, the timeline
+  // Containers of every explicit ad marker in `root`: the post, the timeline
   // cell or an ARIA article, whichever is found first.
   function findPromotedContainers(root) {
     const hosts = [];
-    for (const marker of $$(root, PROMOTED_MARKERS)) {
-      let host = marker.closest('article');
+    const markers = $$(root, PROMOTED_MARKERS);
+    if (root.matches?.(PROMOTED_MARKERS)) markers.unshift(root);
+    for (const marker of markers) {
+      let host = outermostPost(marker);
       if (host) record('promotedContainer', 'l1');
       else if ((host = marker.closest('div[data-testid="cellInnerDiv"]'))) {
         record('promotedContainer', 'l2');
