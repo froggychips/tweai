@@ -196,7 +196,7 @@ export function loadScripts(files, opts = {}) {
   // "document is undefined"; only errors raised before close() are printed.
   let closed = false;
   const virtualConsole = new VirtualConsole();
-  virtualConsole.sendTo(console, { omitJSDOMErrors: true });
+  virtualConsole.forwardTo(console, { jsdomErrors: 'none' });
   virtualConsole.on('jsdomError', e => {
     if (!closed) console.error(e);
   });
