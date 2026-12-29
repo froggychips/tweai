@@ -616,6 +616,47 @@ document.addEventListener(
   true,
 );
 
+// === Post language ===
+
+// ISO 639-1 code from a language tag, or null. X tags posts that have no language
+// (media, links or hashtags only) with three-letter codes: und, zxx, qme, qht, qam, art.
+const LEGACY_LANG_CODES = { iw: 'he', in: 'id' };
+function langCode(tag) {
+  const code = String(tag || '')
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  if (!/^[a-z]{2}$/.test(code)) return null;
+  return LEGACY_LANG_CODES[code] || code;
+}
+
+// The language X detected for the post (`lang` on the text node), or null if unknown.
+function tweetLang(article) {
+  return langCode(TTASelectors.findTweetAnchor(article).getAttribute('lang'));
+}
+
+// Chrome's local detector, for posts X did not tag. null unless Chrome is confident.
+function detectLangLocal(text) {
+  return new Promise(resolve => {
+    try {
+      chrome.i18n.detectLanguage(text, r =>
+        resolve(r?.isReliable ? langCode(r.languages?.[0]?.language) : null),
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// Whether auto-translate should handle a post in this language. An unknown language
+// goes through: the background still skips posts it finds to be in the target language.
+function wantsAutoTranslate(lang, target, prefs) {
+  if (!lang) return true;
+  if (lang === target) return false;
+  const picked = prefs?.autoTranslateLangs || [];
+  if (!picked.length) return true;
+  return picked.includes(lang) === (prefs.autoTranslateMode === 'only');
+}
+
 // === Translation queue ===
 // IntersectionObserver starts a translation for every post that scrolls into view;
 // with fast scrolling that's dozens of concurrent AI requests (and 429s with retries).
@@ -652,7 +693,13 @@ function requestTranslation(key, text, target) {
 }
 
 // === Action handlers ===
-async function runTranslate(block, text, target) {
+// Nothing was translated automatically: leave 🌐 to do it by hand, not a pending "…".
+function offerManualTranslate(block, text = '—') {
+  block.querySelector('[data-tta-act="translate"]').textContent = '🌐';
+  block.querySelector('[data-tta-translation]').textContent = text;
+}
+
+async function runTranslate(block, text, target, { manual = false } = {}) {
   const transEl = block.querySelector('[data-tta-translation]');
   const key = CACHE_PREFIX + target + ':' + text.slice(0, 512);
   const cached = await cacheGet(key);
@@ -664,16 +711,22 @@ async function runTranslate(block, text, target) {
   try {
     const r = await requestTranslation(key, text, target);
     if (r?.ok && r.skipped) {
-      // Tweet is already in the target language — don't show a translation.
-      transEl.textContent = '';
+      // Already in the target language. A click still deserves an answer.
+      offerManualTranslate(
+        block,
+        manual ? t('cs_same_lang', 'Already in your target language') : undefined,
+      );
     } else if (r?.ok) {
       transEl.textContent = r.text;
-      await cacheSet(key, r.text);
+      cacheSet(key, r.text).catch(() => {}); // a failed cache write must not hide the translation
     } else {
-      transEl.textContent = failText('cs_translation_failed', 'Translation failed', r);
+      offerManualTranslate(block, failText('cs_translation_failed', 'Translation failed', r));
     }
   } catch {
-    transEl.textContent = t('cs_translation_failed', 'Translation failed');
+    offerManualTranslate(
+      block,
+      orphaned() ? undefined : t('cs_translation_failed', 'Translation failed'),
+    );
   }
 }
 
@@ -797,9 +850,12 @@ async function attachToTweet(article) {
     delete article.__ttaAttached;
     return;
   }
-  const { prefs } = await getPrefs();
-  const auto = !!prefs?.autoTranslateTweets;
+  const { prefs, uiLang } = await getPrefs();
+  if (orphaned()) return;
   const defaultIso = prefs?.targetLanguage || 'auto';
+  const target = langCode(defaultIso === 'auto' ? uiLang : defaultIso);
+  const lang = tweetLang(article);
+  const auto = !!prefs?.autoTranslateTweets && wantsAutoTranslate(lang, target, prefs);
 
   const block = buildBlock(auto, prefs?.replyStyle);
   applyPrefsToBlock(block, prefs || {});
@@ -819,21 +875,23 @@ async function attachToTweet(article) {
     submenu.querySelector('.tta-reply-out')?.remove();
   }
 
+  translateBtn.addEventListener('click', () =>
+    runTranslate(block, txt, defaultIso, { manual: true }),
+  );
   if (auto) {
     const io = new IntersectionObserver(
-      entries => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            runTranslate(block, txt, defaultIso);
-            io.disconnect();
-          }
-        }
+      async entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        io.disconnect();
+        if (orphaned()) return offerManualTranslate(block);
+        // X did not name the language: ask Chrome before paying for a translation.
+        if (!lang && !wantsAutoTranslate(await detectLangLocal(txt), target, prefs))
+          return offerManualTranslate(block);
+        runTranslate(block, txt, defaultIso);
       },
       { threshold: 0.1 },
     );
     io.observe(block);
-  } else {
-    translateBtn?.addEventListener('click', () => runTranslate(block, txt, defaultIso));
   }
 
   // Explain
@@ -1016,6 +1074,64 @@ function cleanupXLabels(root) {
   }
 }
 
+// === Extension gone from under an open tab ===
+// After an update, a reload or a removal of the extension this script keeps running on
+// the page, but every chrome.* call fails ("Extension context invalidated") and only a
+// page reload helps. Say so instead of letting each button fail on its own.
+const OWN_CONTROLS =
+  ':is(.tta-translation, .tta-compose-line) :is(button, select, input, textarea, label, [data-tta-act]), [class^="tta-dm-"]';
+let pageObserver = null;
+let reloadNotice = null;
+let reloadNoticeShown = false;
+
+// True once the extension is gone. The first call also stops the page observer and
+// shows the notice.
+function orphaned() {
+  try {
+    if (chrome.runtime?.id) return false;
+  } catch {}
+  pageObserver?.disconnect();
+  if (!reloadNoticeShown) showReloadNotice();
+  return true;
+}
+
+function showReloadNotice() {
+  reloadNoticeShown = true;
+  if (!reloadNotice.isConnected) document.body.append(reloadNotice);
+}
+
+// Built on startup: chrome.i18n is gone by the time the notice is needed.
+function buildReloadNotice() {
+  const box = document.createElement('div');
+  box.className = 'tta-reload-notice';
+  box.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = t('cs_reload_notice', 'TweAI was updated or turned off. Reload this tab.');
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'tta-reload-btn';
+  reload.textContent = t('cs_reload', 'Reload');
+  reload.addEventListener('click', () => location.reload());
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'tta-reload-close';
+  close.setAttribute('aria-label', t('btn_close', 'Close'));
+  close.textContent = '×';
+  close.addEventListener('click', () => box.remove());
+  box.append(text, reload, close);
+  return box;
+}
+
+// In an orphaned tab a click or Enter on our controls brings the notice back instead of
+// failing. Plain typing goes through, so a half-written prompt can still be copied out.
+function onOwnControl(e) {
+  if (!e.target.closest?.(OWN_CONTROLS) || !orphaned()) return;
+  if (e.type === 'keydown' && (e.key !== 'Enter' || e.shiftKey)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  showReloadNotice();
+}
+
 // === Observer + scheduler ===
 // Previously every mutation (200 ms debounce) triggered a full pass over the document:
 // all <article> and all <span> elements. On a long feed that's thousands of nodes per
@@ -1036,6 +1152,7 @@ function scheduleScan(roots) {
 
 function flushScan() {
   scanTimer = null;
+  if (orphaned()) return;
   const roots = [...pendingRoots].filter(r => r.isConnected);
   pendingRoots.clear();
   if (fullScanPending || roots.length > MAX_INCREMENTAL_ROOTS) {
@@ -1084,9 +1201,12 @@ function onMutations(records) {
 }
 
 function boot() {
+  reloadNotice = buildReloadNotice();
+  for (const type of ['click', 'keydown', 'change'])
+    document.addEventListener(type, onOwnControl, true);
   scan();
-  const mo = new MutationObserver(onMutations);
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  pageObserver = new MutationObserver(onMutations);
+  pageObserver.observe(document.documentElement, { childList: true, subtree: true });
   const fullScan = () => scheduleScan();
   addEventListener('popstate', fullScan);
   document.addEventListener('visibilitychange', fullScan);

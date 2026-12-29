@@ -559,6 +559,56 @@
   color: initial;
 }
 
+/* === "Reload this tab" notice, shown once the extension is gone === */
+.tta-reload-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--tta-pill);
+  border: 1px solid var(--tta-accent-strong);
+  background: #16181c;
+  color: #e7e9ea;
+  font:
+    13.5px/1.4 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+.tta-reload-notice button {
+  border: 0;
+  border-radius: var(--tta-pill);
+  font: inherit;
+  cursor: pointer;
+}
+.tta-reload-notice .tta-reload-btn {
+  padding: 5px 12px;
+  background: var(--tta-accent);
+  color: #0c1a10;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tta-reload-notice .tta-reload-close {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  color: var(--tta-muted);
+  font-size: 16px;
+}
+.tta-reload-notice .tta-reload-close:hover {
+  color: #e7e9ea;
+}
+
 /* === Tight layout on narrow tweets === */
 @media (max-width: 520px) {
   .tta-reply-ctl {
