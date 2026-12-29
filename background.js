@@ -271,15 +271,16 @@ async function withTabVisible(tab, fn) {
   try {
     return await fn();
   } finally {
-    try {
-      const now = await chrome.tabs.get(tab.id).catch(() => null);
-      // The user has switched to another tab meanwhile — leave them there.
-      if (from && from.id !== tab.id && now?.active !== false) {
-        await chrome.tabs.update(from.id, { active: true });
-        await chrome.windows.update(from.windowId, { focused: true });
-      }
-    } catch {}
+    if (from && from.id !== tab.id) await leaveTab(tab, from).catch(() => {});
   }
+}
+
+// Back from tab to `from` — unless the user has moved to another tab or window meanwhile.
+async function leaveTab(tab, from) {
+  if (!(await chrome.tabs.get(tab.id)).active) return;
+  if (from.windowId === tab.windowId) await chrome.tabs.update(from.id, { active: true });
+  else if ((await chrome.windows.get(tab.windowId)).focused)
+    await chrome.windows.update(from.windowId, { focused: true });
 }
 
 // The posts that go into the prompt: the first ones that fit the limits.

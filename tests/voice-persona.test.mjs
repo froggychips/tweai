@@ -63,13 +63,23 @@ function openBackground({ pages = [], ...opts } = {}) {
   const tabs = [{ ...OPTIONS_TAB }, ...pages.map(p => p.tab)];
   const log = { activated: [], focused: [], scripted: [] };
   chrome.tabs.query = async q =>
-    q.url ? tabs.filter(t => t.url.startsWith('https://')) : tabs.filter(t => t.active);
+    tabs.filter(t =>
+      q.url ? t.url.startsWith('https://') : t.active && t.windowId === focusedWindow,
+    );
   chrome.tabs.get = async id => tabs.find(t => t.id === id);
   chrome.tabs.update = async id => {
     log.activated.push(id);
-    for (const t of tabs) t.active = t.id === id;
+    const { windowId } = tabs.find(t => t.id === id);
+    for (const t of tabs) if (t.windowId === windowId) t.active = t.id === id;
   };
-  chrome.windows = { update: async id => log.focused.push(id) };
+  let focusedWindow = OPTIONS_TAB.windowId;
+  chrome.windows = {
+    get: async id => ({ id, focused: id === focusedWindow }),
+    update: async id => {
+      log.focused.push(id);
+      focusedWindow = id;
+    },
+  };
   chrome.scripting.executeScript = async ({ target, files, func, args = [] }) => {
     log.scripted.push(target.tabId);
     const { window } = pages.find(p => p.tab.id === target.tabId).env;
@@ -170,8 +180,8 @@ test('collects 30 posts across scroll steps without duplicates, then restores sc
   });
   assert.equal(page.scrolls[0], 0, 'starts from the newest posts');
   assert.equal(page.y, 5000, 'scroll position restored');
-  assert.deepEqual(bg.log.activated, [7, 1], 'X tab shown, then back to options');
-  assert.deepEqual(bg.log.focused, [20, 10]);
+  assert.deepEqual(bg.log.activated, [7], 'X tab shown in its own window');
+  assert.deepEqual(bg.log.focused, [20, 10], 'then back to the options window');
   home.env.close();
   page.env.close();
 });
@@ -189,21 +199,41 @@ test('tabs that Chrome has put to sleep get no scripts: the call would not retur
   for (const p of [...asleep, page]) p.env.close();
 });
 
-test('stays on the tab the user switched to while posts were being collected', async () => {
+test('X tab in the same window as Options: the Options tab is shown again', async () => {
   const page = openX(7, { posts: [post({ id: 1 })] });
+  page.tab.windowId = 10;
   const bg = openBackground({ pages: [page] });
-  bg.tabs.push({ id: 3, windowId: 10, active: false, url: 'chrome://newtab/' });
-  const { window } = page.env;
-  const { scrollTo } = window;
-  window.scrollTo = arg => {
-    window.scrollTo = scrollTo;
-    bg.context.chrome.tabs.update(3);
-    scrollTo(arg);
-  };
   await bg.collect();
-  assert.deepEqual(bg.log.activated, [7, 3], 'not pulled back to options');
-  assert.equal(bg.tabs.find(t => t.active).id, 3);
+  assert.deepEqual(bg.log.activated, [7, 1]);
+  assert.deepEqual(bg.log.focused, [10]);
   page.env.close();
+});
+
+test('stays where the user went while posts were being collected', async () => {
+  // Calls act() as soon as the page starts to scroll.
+  const collectWhile = async (page, bg, act) => {
+    const { window } = page.env;
+    const { scrollTo } = window;
+    window.scrollTo = arg => {
+      window.scrollTo = scrollTo;
+      act(bg.context.chrome);
+      scrollTo(arg);
+    };
+    await bg.collect();
+    page.env.close();
+  };
+
+  const sameWindow = openX(7, { posts: [post({ id: 1 })] });
+  sameWindow.tab.windowId = 10;
+  const otherTab = openBackground({ pages: [sameWindow] });
+  otherTab.tabs.push({ id: 3, windowId: 10, active: false, url: 'chrome://newtab/' });
+  await collectWhile(sameWindow, otherTab, chrome => chrome.tabs.update(3));
+  assert.deepEqual(otherTab.log.activated, [7, 3], 'not pulled back to options');
+
+  const page = openX(7, { posts: [post({ id: 1 })] });
+  const otherWindow = openBackground({ pages: [page] });
+  await collectWhile(page, otherWindow, chrome => chrome.windows.update(30));
+  assert.deepEqual(otherWindow.log.focused, [20, 30], 'focus is not taken from that window');
 });
 
 test('only the owner’s own words: no reposts, ads, quoted text or TweAI blocks', async () => {
@@ -249,7 +279,7 @@ test('a profile without posts is reported, not returned as an empty list', async
   const page = openX(7, { posts: [post({ id: 1, handle: 'ada_ships' })] });
   const bg = openBackground({ pages: [page] });
   assert.deepEqual(plain(await bg.collect()), { ok: false, code: 'NO_POSTS' });
-  assert.deepEqual(bg.log.activated, [7, 1]);
+  assert.deepEqual(bg.log.focused, [20, 10], 'back to options');
   page.env.close();
 });
 
