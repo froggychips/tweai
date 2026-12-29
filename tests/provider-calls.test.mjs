@@ -81,6 +81,15 @@ test('a silent stream: 120 s for the first text, 30 s after that', async () => {
   }
 });
 
+test('the answer is complete at [DONE], even if the server keeps the connection open', async () => {
+  const bg = load(() => ({
+    sse: [textEvent('all of it') + 'data: [DONE]\n\n' + textEvent(' and noise')],
+    hang: true,
+  }));
+  const r = await bg.send(explain);
+  assert.equal(r.text, 'all of it', r.error);
+});
+
 test('Explain works with a server that ignores stream: true', async () => {
   const bg = load(() => answer('whole'), {
     customBaseUrl: 'https://llm.example/v1',

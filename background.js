@@ -1045,16 +1045,22 @@ function createSseParser(onData) {
   };
 }
 
+// onData returns true for the provider's last event. Some servers keep the connection open
+// after it; the answer is complete, so don't wait for them.
 async function readSse(body, onData) {
   const reader = body.getReader();
   const dec = new TextDecoder();
-  const parser = createSseParser(onData);
+  let finished = false;
+  const parser = createSseParser(data => {
+    if (!finished) finished = onData(data) === true;
+  });
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
       // stream: true — a multi-byte UTF-8 character may be split across chunks.
       parser.push(dec.decode(value, { stream: true }));
+      if (finished) return void reader.cancel().catch(() => {});
     }
     parser.push(dec.decode());
     parser.flush();
@@ -1130,7 +1136,6 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
         throw e;
       }
       let usage;
-      let finished = false;
       bumpIdle();
       // Some Custom servers ignore `stream: true` and answer with plain JSON.
       if (/^application\/json/i.test(res.headers.get('content-type'))) {
@@ -1141,7 +1146,6 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
       }
       try {
         await readSse(res.body, data => {
-          if (finished) return;
           const ev = cfg.parseStreamEvent(data);
           // Merge: Claude splits input/output usage across two events; others send it whole.
           if (ev?.usage) usage = { ...usage, ...ev.usage };
@@ -1149,8 +1153,8 @@ async function callAIStream(provider, model, messages, temperature, { onDelta, s
             text += ev.delta;
             onDelta?.(ev.delta);
           }
-          if (ev?.done) finished = true;
           bumpIdle();
+          return ev?.done;
         });
       } finally {
         // Count paid tokens even on an aborted stream — if the provider managed to send usage.
