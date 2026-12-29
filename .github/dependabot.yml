@@ -1,5 +1,17 @@
 version: 2
 updates:
+  # Extension dev tooling (jsdom, eslint, prettier, playwright); nothing here ships to users
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+    commit-message:
+      prefix: 'deps'
+      include: 'scope'
+
   # MCP companion server uses npm
   - package-ecosystem: 'npm'
     directory: '/tweai-mcp-server'
