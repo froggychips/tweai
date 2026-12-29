@@ -188,3 +188,26 @@ test('Options → Diagnostics → Export report downloads a report without secre
   expect(md).not.toContain('e2e-mcp-token');
   await expect(page.locator('#diagExportStatus')).not.toHaveText('');
 });
+
+test('no "tabs" permission needed: Options still finds and messages the open X tab', async ({
+  context,
+  sw,
+  extensionId,
+}) => {
+  const { page: x } = await openFixture({ context, sw }, 'home', 'testid');
+  await expect(x.locator('article .tta-translation')).toHaveCount(3);
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+
+  // chrome.tabs.query({ url }) + scripting.executeScript: host access to x.com is enough.
+  await options.locator('#healthRun').dispatchEvent('click');
+  await expect(options.locator('#healthResult .health-ok')).toContainText([
+    'X / Twitter tab — https://x.com/home',
+    'X DOM selectors found',
+  ]);
+
+  // chrome.tabs.sendMessage to every X tab.
+  await options.locator('#adPanel').evaluate(el => (el.checked = true));
+  await options.locator('#adSave').dispatchEvent('click');
+  await expect(x.locator('#tta-ad-panel')).toBeVisible();
+});
